@@ -116,7 +116,7 @@ export function installOps(c: Any) {
       : empty('No vendors yet', 'Add contractors, electricians, plumbers and other suppliers.');
     return page('Vendors & bills', `Billed ${rupees(sum((b) => b.amount))} · paid ${rupees(sum((b) => b.paid))} · pending ${rupees(sum((b) => b.balance))}${over ? ' · ' + over + ' overdue' : ''}`,
       w ? btn('Add vendor', { k: 'sec', a: 'data-act="opsVendorNew"' }) + btn('Add bill', { i: 'plus', a: 'data-act="opsBillNew"' }) : '',
-      card(tabsBar('opsVen', [['bills', 'Bills ' + O.bills.length], ['vendors', 'Vendors ' + O.vendors.length]], tab) + (tab === 'bills' ? bills : vendors)));
+      card(tabsBar('opsVen', [['bills', 'Bills (' + O.bills.length + ')'], ['vendors', 'Vendors (' + O.vendors.length + ')']], tab) + (tab === 'bills' ? bills : vendors)));
   }
 
   /* ---------------- renewals ---------------- */
