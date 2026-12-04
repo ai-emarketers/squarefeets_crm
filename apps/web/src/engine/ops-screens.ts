@@ -251,7 +251,7 @@ export function installOps(c: Any) {
     async opsTaskSave() {
       const id = S.modal.id; const d = S.d.ops;
       if (!str(d.title).trim()) { toast('Give the task a title.'); return; }
-      const t = await send(id ? 'tasks/' + id : 'tasks', id ? 'PATCH' : 'POST', d, id ? 'Task saved' : 'Task created · ' + d.assignee + ' notified');
+      const t = await send(id ? 'tasks/' + id : 'tasks', id ? 'PATCH' : 'POST', d, id ? 'Task saved' : d.assignee === S.me ? 'Task created' : 'Task created · ' + d.assignee + ' notified');
       if (t && t.id && !id) go('#/tasks/' + t.id);
     },
     opsTaskStatus(el: Any) { void send('tasks/' + el.dataset.id, 'PATCH', { status: el.dataset.v }, 'Status: ' + el.dataset.v); },
