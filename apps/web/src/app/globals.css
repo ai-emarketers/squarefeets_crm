@@ -564,3 +564,30 @@ textarea{min-height:56px;padding:6px 8px}
 .wbar{width:56px;height:5px;background:var(--line2);border-radius:3px;overflow:hidden;display:inline-block}
 .wbar i{display:block;height:100%;background:var(--ok)}
 @media(max-width:560px){.dchips .grow{display:none}.dchip.win{width:100%;justify-content:space-between}}
+
+/* ===== SquareFeets website theme (navy + gold, as on squarefeetsrealty.com). Delete this block to go back to the old colours. ===== */
+:root:root:root{--bg:#090A22;--surface:#0D0F2B;--ink:#F5EFE0;--muted:#BFC3DC;--line:#2C3062;--line2:#1B1E48;--field:#6D72AB;--p:#D4AF5F;--p-ink:#1A1305;--p-soft:#24213A;--p-line:#6E5B30;--ok:#5BD08F;--ok-soft:#14301F;--ok-line:#245A3A;--warn:#F0C056;--warn-soft:#3A2F10;--warn-line:#6B531B;--err:#FF8A7D;--err-soft:#3A1917;--chip-on:#D4AF5F;--chip-on-ink:#1A1305;--h1:#1B1E48;--h2:#262A5A;--shadow:0 24px 50px -24px rgba(0,0,0,.7);--r:16px;--rs:10px;--gold-grad:linear-gradient(135deg,#F0D48A,#D4AF5F 58%,#9C7A2E);color-scheme:dark}
+h1,h2,.sf-word{font-family:'Playfair Display',Georgia,'Times New Roman',serif}
+h1,h2{font-weight:600;letter-spacing:0}
+.btn{border-radius:999px}
+.btn:not(.ghost):not(.sec):not(.danger){background:var(--gold-grad);border-color:#D4AF5F;color:#1A1305;font-weight:600}
+.btn.ghost,.btn.sec{background:transparent;border-color:var(--p-line)}
+.btn.menu-btn{border-radius:var(--rs)}
+.stat,.card{box-shadow:var(--shadow)}
+.stat b,.fig b{color:var(--p)}
+.top{background:#090A22}
+.side{background:#05061A}
+.nav.on{color:var(--p);box-shadow:inset 3px 0 0 var(--p)}
+.stp .done i,.stp .bad i{color:#090A22}
+.sf-brand-mark{display:flex;align-items:center;gap:10px;min-width:0}
+.sf-brand-mark>svg{width:40px;height:36px;flex:none}
+.sf-brand-mark .sf-word,.lg-name .sf-word{display:block;font-size:19px;font-weight:600;color:#F5EFE0;line-height:1.1}
+.sf-brand-mark .sf-tag,.lg-name .sf-tag{display:block;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#D4AF5F;margin-top:3px}
+.lg-brand{background:#05061A;color:#F5EFE0}
+.lg-pitch h1{color:#F5EFE0}
+.lg-pitch p,.lg-points li{color:#BFC3DC}
+.lg-points .ic{background:#13163A}
+.lg-points .ic svg{stroke:#D4AF5F}
+.lg-sky{stroke:#6E5B30}
+.lg-submit{background:var(--gold-grad);color:#1A1305;border-radius:999px}
+.lg-submit:hover:not(:disabled){background:var(--gold-grad);filter:brightness(1.06)}
