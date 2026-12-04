@@ -83,6 +83,8 @@ export interface EngineAdapter {
   openUrl?: (...args: any[]) => any;
   /** Send pending edits and wait until the server has them. */
   flushNow?: (S: EngineState) => Promise<void>;
+  /** Replace one record with the server's copy without treating it as a local edit. */
+  adopt?: (S: EngineState, coll: string, doc: Rec) => void;
   /** Sign out. */
   logout?: () => void;
   /** Direct API call (used by the Team and My account screens). */

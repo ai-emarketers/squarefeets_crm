@@ -7,6 +7,7 @@ import { promises as fs } from 'fs';
 import * as path from 'path';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { recordOffered } from '../ops/interest.service';
 import { AuthUser } from '../auth/auth.decorators';
 import { MailAttachment, MailService } from '../mail/mail.service';
 import { fmtLakh, fmtRentK } from '../mail/mail.template';
@@ -191,6 +192,7 @@ export class ShareService {
     const subject = (b.subject || '').trim() || `${c.props.length} ${c.props.length === 1 ? 'property' : 'properties'} ${c.matched ? 'that match what you asked for' : 'for you'}`;
     await this.mail.deliver({ to: c.email, toName: c.client, fromName: c.broker.name + ' · ' + org, fromEmail, replyTo: brokerEmail, replyToName: c.broker.name, subject, html: shareHtml(data), text: shareText(data), attachments });
     this.mail.bump(u);
+    await recordOffered(this.prisma, { propertyIds: c.propIds, clientId: c.clientId, name: c.client, by: u.name, via: 'email' });
     await this.audit.log(u.name, 'Emailed matches PDF', c.client, { client: c.clientId, properties: c.propIds, documents: c.docs.map((d) => d.id), attached: attachments.length, linked: linked.length });
     return { ok: true, sent: c.props.length, attached: attachments.length, documents: attachments.length - 1 + linked.length, linked: linked.length, skipped: c.skipped, to: c.email.replace(/^(.).*(@.*)$/, '$1•••$2') };
   }
@@ -207,6 +209,7 @@ export class ShareService {
       '*Property details (PDF):*', pdfUrl);
     if (docs.length) { lines.push('', '*Documents:*'); docs.forEach((d) => lines.push(`${d.name}`, d.url)); }
     lines.push('', 'Would you like to see any of them? Reply here and I will set up a visit.');
+    await recordOffered(this.prisma, { propertyIds: c.propIds, clientId: c.clientId, name: c.client, by: u.name, via: 'WhatsApp' });
     await this.audit.log(u.name, 'Prepared WhatsApp matches share', c.client, { client: c.clientId, properties: c.propIds, documents: c.docs.map((d) => d.id) });
     return { ok: true, message: lines.join('\n'), pdfUrl, docs, days: linkDays(), skipped: c.skipped };
   }

@@ -59,3 +59,24 @@ cd apps\api
 npm run typecheck          # TypeScript across the whole API
 npm run test:services      # 14 rule tests (team, exports, auth) using an in-memory stand-in for the database
 ```
+
+## Operations: tasks, vendors, renewals, discussions, ownership (migration `20261204120000_operations`)
+
+New tables: `Task`, `Vendor`, `VendorBill`, `VendorPayment`, `Agreement` (rent agreements typed in by hand),
+`PropertyInterest`, `OwnershipTransfer`, `Notification`, `GoogleLink`. The migration also adds the `tasks` and `vendors`
+modules to the role permissions (change them under Team). It runs by itself on deploy (`prisma migrate deploy`).
+
+All endpoints are under `/api/ops` (see `apps/api/src/ops/ops.controller.ts`).
+
+Rules enforced on the server:
+- A deal cannot reach "Terms agreed" or later while another deal holds the same property (`deals/deal-rules.ts`).
+- Closing a sale deal makes the buyer the property's owner and stores the previous owner in `OwnershipTransfer`.
+  Reopening that deal does **not** undo it. Sales closed before this release are not back-filled.
+- Reminders are checked hourly (and when someone opens the app). Email copies need the mail settings and `PUBLIC_WEB_URL`.
+
+Google Tasks (optional): set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` on the API service, then each
+member presses "Connect Google Tasks" on the Tasks page. The CRM is the shared hub: each member sees the tasks assigned to
+them in their own Google account. While the Google consent screen is in "Testing", add members as test users; Google expires
+their access after 7 days until the app is published.
+
+Test: `npm run test:ops` (from `apps/api`).

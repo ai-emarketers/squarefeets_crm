@@ -14,7 +14,7 @@ import { uploadRoot } from './files.util';
 const OK_TYPE = /\.(pdf|jpe?g|jfif|jpe|png|webp|heic|heif|gif|bmp|avif|tiff?|docx?|xlsx?|csv|txt)$/i;
 
 /** Which permission module governs documents of each scope type (prop:RS001, deal:DEAL-0142 …). */
-const SCOPE_MODULE: Record<string, string> = { prop: 'properties', proj: 'projects', pros: 'prospects', lead: 'leads', deal: 'deals', brok: 'brokerage', visit: 'visits', req: 'requirements' };
+const SCOPE_MODULE: Record<string, string> = { prop: 'properties', proj: 'projects', pros: 'prospects', lead: 'leads', deal: 'deals', brok: 'brokerage', visit: 'visits', req: 'requirements', task: 'tasks', bill: 'vendors', agr: 'deals' };
 
 // Document upload/download endpoints under /api/files.
 @Controller('files')

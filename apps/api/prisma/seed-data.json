@@ -36,6 +36,14 @@
    [
     "team",
     "Team & settings"
+   ],
+   [
+    "tasks",
+    "Tasks & maintenance"
+   ],
+   [
+    "vendors",
+    "Vendors & bills"
    ]
   ],
   "lv": {
@@ -91,6 +99,18 @@
     "write",
     "read",
     "none",
+    "none"
+   ],
+   "tasks": [
+    "write",
+    "write",
+    "write",
+    "write"
+   ],
+   "vendors": [
+    "write",
+    "write",
+    "read",
     "none"
    ]
   },

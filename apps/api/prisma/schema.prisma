@@ -319,3 +319,157 @@ model WebsiteLink {
   syncedAt  DateTime? // last successful push
   syncedBy  String    @default("") // name of the user who last pushed
 }
+
+// ---------------------------------------------------------------- operations: tasks, vendors, renewals, interest, ownership
+// A task / repair / maintenance request: raised by one member, assigned to another, followed up until done.
+model Task {
+  id          String    @id @default(cuid())
+  title       String
+  details     String    @default("")
+  kind        String    @default("General") // General | Repair | Maintenance | Follow-up | Documentation | Other
+  priority    String    @default("Normal") // Low | Normal | High | Urgent
+  status      String    @default("Open") // Open | In progress | Waiting | Done | Cancelled
+  propertyId  String    @default("")
+  vendorId    String    @default("") // vendor / contractor given the work
+  requestedFor String   @default("") // who asked for it (tenant, owner ...)
+  requestedBy String // User.name who raised it
+  assignee    String    @default("") // User.name
+  due         String    @default("") // yyyy-mm-dd
+  remindDays  Int       @default(1) // remind this many days before the due date
+  estCost     Float?
+  log         Json      @default("[]") // follow-up trail [{at, by, text}]
+  completedAt DateTime?
+  completedBy String    @default("")
+  gTaskId     String    @default("") // id of the copy in the assignee's Google Tasks
+  gTaskUserId String    @default("") // whose Google account holds that copy
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([assignee, status])
+  @@index([propertyId])
+}
+
+// Vendors and contractors who are given work.
+model Vendor {
+  id        String   @id @default(cuid())
+  name      String
+  kind      String   @default("Vendor") // Vendor | Contractor
+  trade     String   @default("") // Plumbing, Electrical ...
+  phone     String   @default("")
+  email     String   @default("")
+  gstin     String   @default("")
+  address   String   @default("")
+  notes     String   @default("")
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// A bill received from a vendor (scan uploaded as a FileRecord with scope bill:<id>).
+model VendorBill {
+  id         String   @id @default(cuid())
+  vendorId   String
+  taskId     String   @default("")
+  propertyId String   @default("")
+  number     String   @default("")
+  billDate   String   @default("")
+  dueDate    String   @default("")
+  amount     Float
+  notes      String   @default("")
+  createdBy  String   @default("")
+  createdAt  DateTime @default(now())
+
+  @@index([vendorId])
+}
+
+// A payment made against a vendor bill.
+model VendorPayment {
+  id        String   @id @default(cuid())
+  billId    String
+  date      String   @default("")
+  amount    Float
+  mode      String   @default("UPI")
+  reference String   @default("")
+  note      String   @default("")
+  by        String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([billId])
+}
+
+// A rent agreement entered by hand (leases closed through a CRM deal are read from the deal itself).
+model Agreement {
+  id          String   @id @default(cuid())
+  propertyId  String   @default("")
+  tenantName  String
+  tenantPhone String   @default("")
+  ownerName   String   @default("")
+  ownerPhone  String   @default("")
+  startDate   String   @default("")
+  endDate     String
+  rent        Float? // monthly rent in rupees
+  remindDays  Int[]    @default([60, 30, 7])
+  status      String   @default("Active") // Active | Closed
+  notes       String   @default("")
+  createdBy   String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// A prospect a property has been offered to, and how far the talks have gone (prevents double selling).
+model PropertyInterest {
+  id         String   @id @default(cuid())
+  propertyId String
+  prospectId String   @default("") // prospect or lead id ('' = typed name only)
+  name       String
+  stage      String   @default("Offered") // Offered | Interested | In discussion | Negotiating | Dropped
+  note       String   @default("")
+  by         String   @default("")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([propertyId])
+}
+
+// One row each time a property is sold through a deal: who had it, who has it now.
+model OwnershipTransfer {
+  id           String   @id @default(cuid())
+  propertyId   String
+  dealId       String   @unique
+  fromName     String   @default("")
+  fromPhone    String   @default("")
+  toName       String   @default("")
+  toPhone      String   @default("")
+  toProspectId String   @default("")
+  price        Float? // sale price in lakhs
+  soldOn       String   @default("")
+  by           String   @default("")
+  createdAt    DateTime @default(now())
+
+  @@index([propertyId])
+}
+
+// In-app notification for one member. dedupeKey stops the same reminder being raised twice.
+model Notification {
+  id        String    @id @default(cuid())
+  userName  String
+  kind      String // assigned | reminder | update | renewal | bill
+  title     String
+  body      String    @default("")
+  link      String    @default("")
+  readAt    DateTime?
+  dedupeKey String?   @unique
+  createdAt DateTime  @default(now())
+
+  @@index([userName, readAt])
+}
+
+// A member's connection to their own Google Tasks (refresh token stored encrypted).
+model GoogleLink {
+  userId       String    @id
+  refreshToken String
+  listId       String    @default("")
+  lastSyncAt   DateTime?
+  lastError    String    @default("")
+  connectedAt  DateTime  @default(now())
+}

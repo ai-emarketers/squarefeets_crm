@@ -87,7 +87,7 @@ export class StateService {
     // Document metadata grouped by scope (e.g. 'prop:RS001'); the binary is fetched separately via /api/files.
     out.files = {};
     for (const f of await this.prisma.fileRecord.findMany({ orderBy: { createdAt: 'asc' } })) {
-      if (f.scope.includes('__draft')) continue; // files uploaded into a form that was never saved
+      if (f.scope.includes('__draft') || f.scope.startsWith('bill:')) continue; // unsaved-form uploads; vendor bill scans come from /ops
       (out.files[f.scope] ||= []).push(this.fileOut(f));
     }
     // Final safety net: mask any phone/email that slipped through when the user may not see numbers.
@@ -178,7 +178,7 @@ export class StateService {
 
   // Save document metadata. The scope prefix (prop/proj/lead/...) decides which module's write permission is needed.
   private async saveFiles(user: AuthUser, ch: any) {
-    const SCOPE_MODULE: Record<string, string> = { prop: 'properties', proj: 'projects', pros: 'prospects', lead: 'leads', deal: 'deals', brok: 'brokerage', visit: 'visits', req: 'requirements' };
+    const SCOPE_MODULE: Record<string, string> = { prop: 'properties', proj: 'projects', pros: 'prospects', lead: 'leads', deal: 'deals', brok: 'brokerage', visit: 'visits', req: 'requirements', task: 'tasks', bill: 'vendors', agr: 'deals' };
     for (const f of ch.put || []) {
       const mod = SCOPE_MODULE[String(f?.scope || '').split(':')[0]];
       if (mod && (await this.perms.level(user, mod)) !== 'write') throw new ForbiddenException(`No write access to ${mod} documents`);

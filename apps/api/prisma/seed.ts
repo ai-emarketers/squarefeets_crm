@@ -67,7 +67,7 @@ async function main() {
   const password = process.env.SEED_ADMIN_PASSWORD || 'ChangeMe@123';
 
   // wipe (idempotent re-seed)
-  for (const m of ['kvStore', 'exportRequest', 'auditLog', 'fileRecord', 'brokerage', 'deal', 'followUp', 'visit', 'requirement', 'prospect', 'lead', 'property', 'project', 'amenity', 'counter', 'user', 'organization']) {
+  for (const m of ['task', 'vendor', 'vendorBill', 'vendorPayment', 'agreement', 'propertyInterest', 'ownershipTransfer', 'notification', 'googleLink', 'kvStore', 'exportRequest', 'auditLog', 'fileRecord', 'brokerage', 'deal', 'followUp', 'visit', 'requirement', 'prospect', 'lead', 'property', 'project', 'amenity', 'counter', 'user', 'organization']) {
     await (prisma as any)[m].deleteMany({});
   }
 

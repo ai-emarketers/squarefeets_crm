@@ -4,6 +4,7 @@ import { CrudService } from '../crud/crud.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PermissionsService } from '../auth/permissions.service';
 import { AuthUser } from '../auth/auth.decorators';
+import { keepSoldOwner } from '../deals/deal-rules';
 
 /** Listing ids follow the prototype: (R|C|L) + (S|R) + 3 digits — RS001 residential sale, CR001 commercial rent, LS001 land sale. */
 @Injectable()
@@ -34,6 +35,7 @@ export class PropertiesService extends CrudService {
   /** A draft gets its real listing id when it is first published. */
   async update(id: string, body: any, user: AuthUser, replace = false) {
     const before = await this.raw(id);
+    body = await keepSoldOwner(this.prisma, before, body);
     // Draft -> any other status = publishing: allocate a proper RS/CR/LS id and re-key the row.
     if (before.status === 'Draft' && body?.status && body.status !== 'Draft') {
       const data = this.split(body, before, replace);

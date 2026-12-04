@@ -126,6 +126,13 @@ export function createAdapter(onLogout: () => void) {
     async flushNow(S: EngineState) { await flush(S); while (busy || dirty) await new Promise((r) => setTimeout(r, 100)); },
     // direct API call for actions that are not part of the /sync diff (set / change password)
     api: (path: string, opts?: Rec) => api(path, opts),
+    /** Take over the server's copy of one record after the server changed it itself (e.g. new owner after a sale). */
+    adopt(S: EngineState, coll: string, doc: Rec) {
+      const pk = COLL[coll]; const cur = (S[coll] || []).find((d: Rec) => String(d[pk]) === String(doc?.[pk]));
+      if (!cur) return;
+      Object.assign(cur, doc);
+      snap[coll]?.set(String(cur[pk]), js(cur));
+    },
     /** Called by the engine after BOOT is applied; the baseline is taken on the first save (after normalisation). */
     loaded(_S: EngineState) {},
     // engine calls this after every change. First call = take the baseline, later calls = flush the diff.

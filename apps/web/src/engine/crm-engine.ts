@@ -11,6 +11,7 @@
  * Migration path: lift one screen at a time out of this file into a React component under src/features/.
  */
 // Types shared with sync.ts (the state shape, the adapter the engine talks to, click handlers).
+import { installOps } from './ops-screens';
 import type { ActHandler, Boot, EngineAdapter, EngineState, Rec } from './engine-types';
 
 // Entry point: mounts the whole CRM UI into `host`, wires events, and returns a function that tears it down again.
@@ -186,6 +187,8 @@ let modalExtra: (...a: any[]) => any = modalExtra0;
 let afterInput: (...a: any[]) => any = afterInput0;
 let reqForm: (...a: any[]) => any = reqForm0;
 let render: (...a: any[]) => any = render0;
+// Tasks, vendors, renewals, property discussions and notifications (ops-screens.ts); installed at the end of startCrm.
+let OPS: ReturnType<typeof installOps> | null = null;
 const S: EngineState = {
   amen: AMEN0,
   projects: [
@@ -392,11 +395,11 @@ const prosById = (id) => S.prospects.find((p) => p.id === id);
 const propLabel = (p) => `${p.id} · ${p.title}`;
 
 // Sidebar items: [route, label, icon, permission module].
-const NAV = [['dashboard', 'Dashboard', 'dash', ''], ['projects', 'Projects', 'proj', 'projects'], ['properties', 'Properties', 'prop', 'properties'], ['leads', 'Leads', 'lead', 'leads'], ['prospects', 'Prospects', 'user', 'prospects'], ['requirements', 'Requirements', 'req', 'requirements'], ['matches', 'Matches', 'match', 'requirements'], ['visits', 'Visits', 'cal', 'visits'], ['followups', 'Follow-ups', 'clock', 'visits'], ['deals', 'Deals', 'deal', 'deals'], ['brokerage', 'Brokerage', 'rupee', 'brokerage'], ['capture', 'AI capture', 'match', 'leads'], ['team', 'Team', 'users', 'team'], ['settings', 'Settings', 'gear', '']];
+const NAV = [['dashboard', 'Dashboard', 'dash', ''], ['projects', 'Projects', 'proj', 'projects'], ['properties', 'Properties', 'prop', 'properties'], ['leads', 'Leads', 'lead', 'leads'], ['prospects', 'Prospects', 'user', 'prospects'], ['requirements', 'Requirements', 'req', 'requirements'], ['matches', 'Matches', 'match', 'requirements'], ['visits', 'Visits', 'cal', 'visits'], ['followups', 'Follow-ups', 'clock', 'visits'], ['deals', 'Deals', 'deal', 'deals'], ['brokerage', 'Brokerage', 'rupee', 'brokerage'], ['capture', 'AI capture', 'match', 'leads'], ['tasks', 'Tasks', 'check', 'tasks'], ['vendors', 'Vendors & bills', 'rupee', 'vendors'], ['renewals', 'Renewals', 'clock', 'deals'], ['team', 'Team', 'users', 'team'], ['settings', 'Settings', 'gear', '']];
 // Whether a sidebar item should be shown for this user's permissions.
 const navOk = (n) => (n[0] === 'capture' ? canW('leads') : !n[3] || canR(n[3]));
 // Route -> permission module, used to block screens the role cannot open.
-const ROUTE_MOD = { projects: 'projects', properties: 'properties', leads: 'leads', prospects: 'prospects', requirements: 'requirements', matches: 'requirements', visits: 'visits', followups: 'visits', deals: 'deals', brokerage: 'brokerage', capture: 'leads', team: 'team' };
+const ROUTE_MOD = { tasks: 'tasks', vendors: 'vendors', renewals: 'deals', projects: 'projects', properties: 'properties', leads: 'leads', prospects: 'prospects', requirements: 'requirements', matches: 'requirements', visits: 'visits', followups: 'visits', deals: 'deals', brokerage: 'brokerage', capture: 'leads', team: 'team' };
 
 // Keyword search helpers: every word typed must appear somewhere in the record (any text/number field, or in the extra text given).
 const hay = (o, extra = '') => (Object.values(o || {}).filter((v) => typeof v === 'string' || typeof v === 'number' || (Array.isArray(v) && v.every((x) => typeof x === 'string'))).join(' ') + ' ' + extra).toLowerCase();
@@ -404,7 +407,7 @@ const kw = (h, q) => { const t = String(q || '').toLowerCase().split(/\s+/).filt
 // Search box state path + placeholder for each list screen.
 const LISTQ = { projects: ['q.projects', 'Search projects…'], properties: ['q.props', 'Search properties by ID, locality, owner…'], leads: ['q.leads', 'Search leads by name or requirement…'], prospects: ['q.prospects', 'Search prospects…'], deals: ['q.deals', 'Search deals by ID, prospect, property…'], brokerage: ['q.brok', 'Search brokerage by deal, prospect…'], requirements: ['q.reqs', 'Search clients, locality, requirement ID…'], matches: ['q.matches', 'Search a client or requirement…'], visits: ['q.visits', 'Search visits by client, property, status…'], followups: ['q.fus', 'Search follow-ups by name, note, type…'], team: ['q.team', 'Search team by name, role, email…'] };
 // Label of the 'back' link on each detail screen.
-const BACK = { projects: 'Projects', properties: 'Properties', leads: 'Leads', prospects: 'Prospects', requirements: 'Requirements', visits: 'Visits', deals: 'Deals', brokerage: 'Brokerage' };
+const BACK = { tasks: 'Tasks', projects: 'Projects', properties: 'Properties', leads: 'Leads', prospects: 'Prospects', requirements: 'Requirements', visits: 'Visits', deals: 'Deals', brokerage: 'Brokerage' };
 // Results of the top-bar global search across projects, properties, leads and prospects.
 function globalResults() {
   // Global search: nothing is searched until the user has typed something. Every word must match somewhere in the record.
@@ -428,7 +431,7 @@ function shell(R, body) {
   const navs = NAV.filter(navOk);
   const bn = [['dashboard', 'Home', 'dash'], ['properties', 'Properties', 'prop'], ['leads', 'Leads', 'lead'], ['deals', 'Deals', 'deal']].filter((n) => navOk(NAV.find((m) => m[0] === n[0])));
   const me = ME();
-  const newItems = [['Project', 'newProject', 'projects'], ['Property', 'newProperty', 'properties'], ['Lead', 'modal:lead', 'leads'], ['Prospect', 'modal:prospect', 'prospects'], ['Requirement', 'newReq', 'requirements'], ['AI capture', 'newCapture', 'leads'], ['Follow-up', 'modal:fu', 'visits'], ['Visit', 'modal:visit', 'visits'], ['Deal', 'newDeal', 'deals']].filter((x) => canW(x[2]));
+  const newItems = [['Project', 'newProject', 'projects'], ['Property', 'newProperty', 'properties'], ['Lead', 'modal:lead', 'leads'], ['Prospect', 'modal:prospect', 'prospects'], ['Requirement', 'newReq', 'requirements'], ['AI capture', 'newCapture', 'leads'], ['Follow-up', 'modal:fu', 'visits'], ['Visit', 'modal:visit', 'visits'], ['Deal', 'newDeal', 'deals'], ['Task', 'opsTaskNew', 'tasks']].filter((x) => canW(x[2]));
   return `<div class="app${S.nav ? ' navopen' : ''}">
   <aside class="side" aria-label="Main navigation">
     <div class="brand"><div class="logo">SF</div><div><div style="font-weight:600;font-size:14px;line-height:1.2">SquareFeets Realty</div><div class="sub" style="font-size:12px">CRM</div></div></div>
@@ -448,7 +451,7 @@ function shell(R, body) {
       <div class="grow"></div>
       ${newItems.length ? `<div style="position:relative" data-popwrap="1"><button type="button" class="btn sm" data-act="newMenu" aria-label="Create new">${ico('plus', 16)}<span class="hide-m">New</span></button>
       ${S.newMenuOpen ? `<div class="pop" style="left:auto;right:0;width:220px">${newItems.map((x) => `<button type="button" data-act="${x[1].startsWith('modal:') ? 'openModal' : x[1]}" data-m="${x[1].replace('modal:', '')}">${esc(x[0])}</button>`).join('')}</div>` : ''}</div>` : ''}
-      <button type="button" class="btn sec sm" data-act="openModal" data-m="notif" aria-label="Notifications" style="width:40px;padding:0;position:relative">${ico('bell', 18)}<span style="position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:4px;background:var(--err)"></span></button>
+      <button type="button" class="btn sec sm" data-act="openModal" data-m="notif" aria-label="Notifications" style="width:40px;padding:0;position:relative">${ico('bell', 18)}${OPS && OPS.unread() ? `<span style="position:absolute;top:2px;right:2px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--err);color:#fff;font-size:10px;font-weight:600;line-height:16px">${Math.min(OPS.unread(), 99)}</span>` : ''}</button>
       <div class="av hide-m" title="${esc(me.name)} · ${esc(me.role)}">${initials(me.name)}</div>
     </header>
     <main class="content">${back}${body}</main>
@@ -681,6 +684,7 @@ function attentionItems() {
   const md = S.deals.filter((d) => isOpen(d) && d.docs.some((x) => x.st === 'Pending')).length; if (md) it.push([md + ' open deal' + (md > 1 ? 's' : '') + ' with documents pending', 'blue', '#/deals']);
   const dr = S.props.filter((p) => p.status === 'Draft'); if (dr.length) { S.tab.propStatus = S.tab.propStatus || 'all'; it.push([dr.length + ' draft listing' + (dr.length > 1 ? 's' : '') + ' waiting to be finished', 'warn', '#/properties']); }
   const al = S.alerts.filter((a) => !a.seen).length; if (al) it.push([al + ' new matching alert' + (al > 1 ? 's' : '') + ' for new properties', 'blue', '#/dashboard']);
+  if (OPS) it.push(...OPS.attention());
   return it;
 }
 // Dashboard screen: KPI tiles, attention list, today's visits and follow-ups, pipeline.
@@ -1080,7 +1084,7 @@ function propertyDetail(id) {
     `<div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)"><div class="li"><div class="grow"><b>Listed</b><div class="sub">Added by ${esc(ME().name)}</div></div><span class="sub">${esc(dateTxt(p.created))}</span></div>${S.visits.filter((v) => v.prop === p.id).map((v) => `<a class="li" href="#/visits/${v.id}"><div class="grow"><b>Visit ${v.id}</b><div class="sub">${esc(prosById(v.cid).name)} · ${esc(v.when)}</div></div>${statusBadge(v.status)}</a>`).join('')}</div>`;
   const phs = f && f.photoList.length ? f.photoList.length + ' photo' + (f.photoList.length === 1 ? '' : 's') : 'Cover photo';
   return page(esc(p.title) + ` <span class="mono sub" style="font-size:14px">${p.id}</span>`, esc(p.loc) + ' · ' + fmtPrice(p), (canW('properties') ? btn('Share', { k: 'ghost', a: `data-act="openModal" data-m="share" data-ids="${p.id}"` }) + btn('Schedule visit', { k: 'ghost', a: `data-act="openModal" data-m="visit" data-ids="${p.id}"` }) + btn('Edit', { i: 'edit', a: `data-act="editProperty" data-id="${p.id}"` }) : ''),
-    `<div class="grid2"><div class="card">${tabsBar('propTab', [['overview', 'Overview'], ['matches', 'Matches ' + ms.length], ['activity', 'Activity']], tab)}${body}</div><div class="stack">${webPanel('property', p.id, canW('properties'), p.status, !!p.projectId)}${card(`<h2>Photos</h2>${coverBox('prop:' + p.id, 170, 0, 'Cover photo')}`)}${card(`<h2>Location</h2>${ph(150, 'Map preview')}${btn('Open in Maps', { k: 'sec', a: 'data-act="toast" data-t="Opens Google Maps in the live product"' })}`)}</div></div>${card(docPanel('prop:' + p.id))}`);
+    `<div class="grid2"><div class="card">${tabsBar('propTab', [['overview', 'Overview'], ['matches', 'Matches ' + ms.length], ['activity', 'Activity']], tab)}${body}</div><div class="stack">${webPanel('property', p.id, canW('properties'), p.status, !!p.projectId)}${card(`<h2>Photos</h2>${coverBox('prop:' + p.id, 170, 0, 'Cover photo')}`)}${card(`<h2>Location</h2>${ph(150, 'Map preview')}${btn('Open in Maps', { k: 'sec', a: 'data-act="toast" data-t="Opens Google Maps in the live product"' })}`)}</div></div>${OPS ? OPS.propCards(p) : ''}${card(docPanel('prop:' + p.id))}`);
 }
 // Properties list screen with filters, import/export buttons.
 function propertiesView() {
@@ -1091,7 +1095,7 @@ function propertiesView() {
   const pv = (p) => (p.purpose === 'sale' ? p.priceL : p.rentK) || 0;
   rows = rows.slice(); if (so === 'newest') rows.reverse(); else if (so === 'price_asc') rows.sort((a, b) => pv(a) - pv(b)); else if (so === 'price_desc') rows.sort((a, b) => pv(b) - pv(a)); else if (so === 'area') rows.sort((a, b) => b.area - a.area);
   const nd = S.props.filter((p) => p.status === 'Draft').length;
-  const tbl = rows.length ? `<div class="scroll-x"><table class="tbl"><thead><tr><th>Property</th><th>Locality</th><th>Specs</th><th>Price / rent</th><th>Status</th><th class="hide-lg">Source</th>${rowActsTh()}</tr></thead><tbody>${rows.map((p) => { const cm = propComplMonths(p); return `<tr class="lnk" data-href="#/properties/${p.id}"><td><span class="mono sub" style="font-size:11px">${p.id}</span><div><b>${esc(p.title)}</b> ${badge(PURPOSE[p.purpose], p.purpose === 'rent' ? 'blue' : '')}</div><div class="sub" style="font-size:12px">${p.projectId ? esc(projById(p.projectId).name) : esc(p.unit)}${cm ? ' · completes in ~' + cm + ' mo' : ''}</div></td><td>${esc(p.loc)}</td><td class="sub">${p.bhk ? p.bhk + ' BHK · ' : ''}${p.area} sq ft · ${esc(p.furn)}</td><td><b>${fmtPrice(p)}</b></td><td>${statusBadge(p.status)}</td><td class="hide-lg">${esc(p.source)}</td>${rowActsTd('property', p.id)}</tr>`; }).join('')}</tbody></table></div>` : empty('No properties match', 'Try clearing a filter, or add a new property.', btn('Add property', { a: 'data-act="newProperty"', i: 'plus' }));
+  const tbl = rows.length ? `<div class="scroll-x"><table class="tbl"><thead><tr><th>Property</th><th>Locality</th><th>Specs</th><th>Price / rent</th><th>Status</th><th class="hide-lg">Source</th>${rowActsTh()}</tr></thead><tbody>${rows.map((p) => { const cm = propComplMonths(p); return `<tr class="lnk" data-href="#/properties/${p.id}"><td><span class="mono sub" style="font-size:11px">${p.id}</span><div><b>${esc(p.title)}</b> ${badge(PURPOSE[p.purpose], p.purpose === 'rent' ? 'blue' : '')}</div><div class="sub" style="font-size:12px">${p.projectId ? esc(projById(p.projectId).name) : esc(p.unit)}${cm ? ' · completes in ~' + cm + ' mo' : ''}</div></td><td>${esc(p.loc)}</td><td class="sub">${p.bhk ? p.bhk + ' BHK · ' : ''}${p.area} sq ft · ${esc(p.furn)}</td><td><b>${fmtPrice(p)}</b></td><td>${statusBadge(p.status)}${OPS ? OPS.propFlag(p.id) : ''}</td><td class="hide-lg">${esc(p.source)}</td>${rowActsTd('property', p.id)}</tr>`; }).join('')}</tbody></table></div>` : empty('No properties match', 'Try clearing a filter, or add a new property.', btn('Add property', { a: 'data-act="newProperty"', i: 'plus' }));
   return page('Properties', S.props.length + ' total · ' + S.props.filter((p) => p.status === 'Available').length + ' available' + (nd ? ' · ' + nd + ' draft' + (nd === 1 ? '' : 's') : ''), (canA('import') ? btn('Import', { k: 'sec', a: 'data-act="importFor" data-k="properties"' }) : '') + (canW('properties') ? btn('Add property', { i: 'plus', a: 'data-act="newProperty"' }) : ''),
     `<div class="head">${searchBox('q.props', 'Search properties — ID, locality, owner, BHK, project…')}${purposeSeg('props')}${fld('', 'tab.propCat', { opts: [['all', 'All categories'], ['Residential', 'Residential'], ['Commercial', 'Commercial'], ['Land', 'Land']], rer: 1, aria: 'Category', style: 'min-width:0;flex:none' })}${fld('', 'tab.propStatus', { opts: [['all', 'Any status'], ['Available', 'Available'], ['On hold', 'On hold'], ['Draft', 'Draft' + (nd ? ' (' + nd + ')' : '')], ['done', 'Sold / Rented / Leased']], rer: 1, aria: 'Status', style: 'min-width:0;flex:none' })}<div class="inp" style="width:200px;flex:none" title="Ready now, or expected to complete within this many months"><span class="pre">Ready within</span><input id="within" data-f="tab.within" data-render="1" value="${esc(S.tab.within || '')}" inputmode="numeric" placeholder="—" aria-label="Completion within months"><span class="suf">months</span></div><div class="grow"></div>${fld('', 'tab.propSort', { opts: [['newest', 'Newest first'], ['price_asc', 'Price: low to high'], ['price_desc', 'Price: high to low'], ['area', 'Area: large to small']], rer: 1, aria: 'Sort by', style: 'min-width:0;flex:none;margin-left:auto' })}</div>${card(tbl, 'flush')}`);
 }
@@ -1433,7 +1437,7 @@ function initDeal(d) {
   syncSched(d);
   if (!d.loan) d.loan = { required: false, bank: '', amt: '', stage: 'Not started', applied: '', sanctioned: '', disbursed: '', contact: '' };
   ['applied', 'sanctioned', 'disbursed'].forEach((k) => { d.loan[k] = normDate(d.loan[k]) || d.loan[k] || ''; });
-  if (!d.parties) d.parties = [{ role: sale ? 'Buyer' : 'Tenant', name: c.name || '—', phone: c.phone || '—' }, { role: sale ? 'Owner' : 'Landlord', name: p.owner || '—', phone: '+91 98••• ••015' }];
+  if (!d.parties) d.parties = [{ role: sale ? 'Buyer' : 'Tenant', name: c.name || '—', phone: c.phone || '—' }, { role: sale ? 'Owner' : 'Landlord', name: d.sellerName || p.owner || '—', phone: '+91 98••• ••015' }];
   if (!d.timeline) d.timeline = genTimeline(d, c);
   else d.timeline = d.timeline.map((t, i) => (Array.isArray(t) ? { t: t[0], by: t[1], at: normDate(t[2]) || iso(today), seq: i } : t));
   d.shares = d.shares || []; d.reqs = d.reqs || []; d.reqs.forEach((r) => { r.status = reqStatusOf(d, r); }); syncTL(d);
@@ -1488,6 +1492,7 @@ function dealForm() {
   const d = S.d.deal; const P = 'd.deal.'; const p = propById(d.prop); const sale = d.kind !== 'rent' && d.kind !== 'lease'; const unit = sale ? 'lakh' : '/mo ×1000';
   return page('Create deal', 'New deals start in Negotiation — add the closing price once terms are agreed', btn('Cancel', { k: 'sec', href: '#/deals' }) + btn('Create deal', { a: 'data-act="saveDeal"' }),
     `<div class="card"><div class="row">${fld('Buyer / tenant', P + 'cid', { opts: S.prospects.map((c) => [c.id, c.name]) })}${fld('Property', P + 'prop', { opts: [['', '— choose —']].concat(S.props.filter((x) => (x.status === 'Available' || x.status === 'On hold') && x.purpose === (sale ? 'sale' : 'rent')).map((x) => [x.id, propLabel(x)])), rer: 1, hint: sale ? 'Showing properties for sale' : 'Showing properties for rent / lease' })}</div>
+    ${OPS && d.prop ? OPS.propWarn(d.prop) : ''}
     <div class="fld"><span class="l">Deal type</span>${purposeSet(P + 'kind', sale ? 'sale' : 'rent')}</div>
     <div class="row">${fld('Ask price (owner’s)', P + 'ask', { pre: '₹', suf: unit, hint: p ? 'Property is listed at ' + fmtPrice(p) + ' — leave blank to use it' : '' })}${fld('Bid (buyer’s offer)', P + 'bid', { pre: '₹', suf: unit, hint: 'Latest offer from the ' + (sale ? 'buyer' : 'tenant') })}${fld('Closing price', P + 'close', { pre: '₹', suf: unit, hint: 'Optional now — set it when terms are agreed' })}</div>
     <div class="row">${fld('Deal opened on', P + 'opened', { type: 'date' })}${sale ? fld('Expected closing', P + 'expected', { type: 'date', hint: 'Used for forecasting and “closing soon”' }) : ''}</div>
@@ -1528,7 +1533,7 @@ function dealDetail(id) {
   // Two-column key/value block.
   const kv2 = (rows) => `<div class="kv2">${rows.map(([k, v]) => `<div><small>${k}</small><span>${v}</span></div>`).join('')}</div>`;
   const overview = `<div class="grid2"><div class="stack">
-    ${card(`<h2>Deal details</h2>${kv2([[tn, `<a href="#/prospects/${c.id}" style="color:var(--p)">${esc(c.name)}</a>`], [on, esc(p.owner || '—')], ['Property', `<a href="#/properties/${p.id}" style="color:var(--p)">${propLabel(p)}</a>`], [sale ? 'Address' : 'Premises', esc(p.unit) + ' · ' + esc(p.loc)], ['Ask', dealPriceTxt(d, d.ask)], ['Bid', dealPriceTxt(d, d.bid)], ['Closing price', d.close ? '<b>' + dealPriceTxt(d, d.close) + '</b>' : '<span class="sub">Set when terms are agreed</span>'], [sale ? 'Total amount' : 'Total rent for term', totalAmt(d) ? '<b>' + inr(totalAmt(d)) + '</b>' : '—'], ...(leaseLine ? [leaseLine] : []), ['Lead source', esc(c.source) + ' → ' + esc(p.source)], ['Brokerage', 'Total <b>' + inr(b.buyer + b.owner) + '</b> · ' + tn.toLowerCase() + ' ' + inr(b.buyer) + ' · ' + on.toLowerCase() + ' ' + inr(b.owner)]])}
+    ${card(`<h2>Deal details</h2>${kv2([[tn, `<a href="#/prospects/${c.id}" style="color:var(--p)">${esc(c.name)}</a>`], [on, esc(d.sellerName || p.owner || '—')], ['Property', `<a href="#/properties/${p.id}" style="color:var(--p)">${propLabel(p)}</a>`], [sale ? 'Address' : 'Premises', esc(p.unit) + ' · ' + esc(p.loc)], ['Ask', dealPriceTxt(d, d.ask)], ['Bid', dealPriceTxt(d, d.bid)], ['Closing price', d.close ? '<b>' + dealPriceTxt(d, d.close) + '</b>' : '<span class="sub">Set when terms are agreed</span>'], [sale ? 'Total amount' : 'Total rent for term', totalAmt(d) ? '<b>' + inr(totalAmt(d)) + '</b>' : '—'], ...(leaseLine ? [leaseLine] : []), ['Lead source', esc(c.source) + ' → ' + esc(p.source)], ['Brokerage', 'Total <b>' + inr(b.buyer + b.owner) + '</b> · ' + tn.toLowerCase() + ' ' + inr(b.buyer) + ' · ' + on.toLowerCase() + ' ' + inr(b.owner)]])}
       <div class="sep"></div><div class="row tight">${fld('Opened on', `deals.${i}.created`, { type: 'date' })}${fld('Finalizing date', `deals.${i}.agreedOn`, { type: 'date' })}${sale ? fld('Expected closing', `deals.${i}.expected`, { type: 'date' }) : ''}${sale && d.stage === 'closed_won' ? fld('Completion date', `deals.${i}.closedOn`, { type: 'date' }) : ''}</div>`)}
     ${card(`<h2>Milestones</h2><div class="sub" style="margin-top:-6px">Tick in order once the negotiation succeeds.</div>${d.stage === 'negotiation' ? `<div class="note">${ico('info', 18)}<div>Locked until the negotiation is marked successful.</div></div>` : ''}<div class="mlist${d.stage === 'negotiation' || d.stage === 'lost' ? ' locked' : ''}">${msRow('token', sale ? 'Token amount paid' : 'Token / advance paid', true)}${msRow('agr', sale ? 'Agreement signed' : 'Rent agreement signed')}${msRow('reg', sale ? 'Registration' : 'Notarization / registration')}</div>`)}
     </div>
@@ -1600,7 +1605,7 @@ const brokBadge = (st) => badge(st, st === 'Received' ? 'ok' : st === 'Partial' 
 // 'Buyer' / 'Tenant' / 'Owner' / 'Landlord' wording per side.
 const sideName = (d, k) => (k === 'buyer' ? (d.kind === 'sale' ? 'Buyer' : 'Tenant') : (d.kind === 'sale' ? 'Owner' : 'Landlord'));
 // Name of the person who pays a brokerage side.
-const sidePayer = (d, k) => (k === 'buyer' ? prosById(d.cid).name : (propById(d.prop).owner || '—'));
+const sidePayer = (d, k) => (k === 'buyer' ? prosById(d.cid).name : (d.sellerName || propById(d.prop).owner || '—'));
 // Brokerage screen: totals, due list and filters.
 function brokerageView() {
   const pf = S.f.brok; const q = (S.q.brok || '').toLowerCase(); const st = S.tab.brokSt || 'all'; const tile = S.tab.brokTile || '';
@@ -1923,7 +1928,7 @@ function modalExtra0(m, wrap, cancel, D) {
 function modalHtml() {
   const m = S.modal; if (!m) return '';
   // Shared modal frame: title, body, footer buttons and optional width.
-  const wrap = (title, body, foot?, w?) => `<div class="overlay" data-act="ovClose" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="modal" ${w ? `style="max-width:${w}px"` : ''}><div class="mh">${title}</div><div class="mb">${body}</div><div class="mf">${foot}</div></div></div>`;
+  const wrap = (title, body, foot?, w?) => `<div class="overlay" data-act="ovClose" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="modal" ${w ? `style="max-width:${w}px"` : ''}><div class="mh">${title}</div><div class="mb">${OPS ? OPS.modalWarn(m) : ''}${body}</div><div class="mf">${foot}</div></div></div>`;
   const cancel = btn('Cancel', { k: 'sec', a: 'data-act="closeModal"' });
   const D = S.d;
   { const _x = modalExtra(m, wrap, cancel, D); if (_x != null) return _x; }
@@ -1950,7 +1955,7 @@ function modalHtml() {
     case 'outcome': return wrap('How did it go?', `<div class="fld"><span class="l">Outcome</span>${chipSet('d.outcome.v', ['Very interested', 'Interested', 'Wants to think / see more', 'Not interested', 'Needs another visit'], D.outcome.v)}</div><div class="fld"><span class="l">What stood out?</span>${chipMulti('d.outcome.why', ['Loved location', 'Price high', 'Layout', 'Parking', 'Needs repairs'], D.outcome.why)}</div>${fld('Notes', 'd.outcome.note', { rows: 3 })}`, cancel + btn('Save outcome', { a: `data-act="doOutcome" data-id="${m.id}"` }));
     case 'invite': return wrap('Invite member', `${fld('Mobile', 'd.invite.phone', { pre: '+91' })}${fld('Role', 'd.invite.role', { opts: ['Admin', 'Manager', 'Agent', 'Field staff'] })}`, cancel + btn('Add member', { a: 'data-act="doInvite"' }));
     case 'pay': return wrap('Record payment', `<div class="fld"><span class="l">Received from</span>${chipSet('d.pay.from', ['buyer', 'owner'], D.pay.from)}</div><div class="row">${fld('Amount', 'd.pay.amt', { pre: '₹' })}${fld('Mode', 'd.pay.mode', { opts: ['UPI', 'NEFT', 'Cheque', 'Cash', 'Card'] })}</div><div class="row">${fld('Date received', 'd.pay.date', { type: 'date' })}${fld('Reference / UTR', 'd.pay.ref')}</div>${fld('Note', 'd.pay.note', { rows: 2 })}`, cancel + btn('Save payment', { a: `data-act="doPay" data-id="${m.id}"` }));
-    case 'invoice': { const b = S.brok.find((x) => x.deal === m.id); const s = brokState(b); const d = s.d; const p = propById(d.prop); const sale = d.kind === 'sale'; const payer = { buyer: prosById(d.cid).name, owner: p.owner }; const nm = { buyer: sale ? 'Buyer' : 'Tenant', owner: sale ? 'Owner' : 'Landlord' };
+    case 'invoice': { const b = S.brok.find((x) => x.deal === m.id); const s = brokState(b); const d = s.d; const p = propById(d.prop); const sale = d.kind === 'sale'; const payer = { buyer: prosById(d.cid).name, owner: d.sellerName || p.owner }; const nm = { buyer: sale ? 'Buyer' : 'Tenant', owner: sale ? 'Owner' : 'Landlord' };
       return wrap('Invoices · ' + m.id, s.sides.filter((x) => x.base > 0).map((x) => `<div class="card" style="background:var(--bg);gap:8px"><div class="head"><b class="mono">${esc(b.inv ? b.inv[x.k] : '—')}</b><div class="grow"></div><span class="sub">Issued ${esc(b.inv ? b.inv.at : '')}</span></div><div class="sub" style="font-size:12px">From ${esc(S.org.name)} · RERA ${esc(S.org.rera)} · GSTIN 19AAAAA0000A1Z5 (sample)</div><div>Bill to <b>${esc(payer[x.k])}</b> <span class="sub">(${nm[x.k]})</span></div>${kv([['Brokerage — ' + propLabel(p), inr(x.base)], ['GST @18%', b.gst ? inr(x.gst) : 'Not applied'], ['Total', '<b>' + inr(x.tot) + '</b>'], ['Received', inr(x.rec)], ['Balance due', '<b>' + inr(x.pend) + '</b>'], ['Due date', esc(dayLbl(parseISO(b.due)))]])}</div>`).join(''), btn('Close', { k: 'sec', a: 'data-act="closeModal"' }) + btn('Send via WhatsApp', { k: 'ghost', i: 'chat', a: 'data-act="toast" data-t="Invoices sent on WhatsApp"' }) + btn('Download PDF', { a: 'data-act="toast" data-t="PDF download is available in the live product"' }), 640); }
     case 'export': { const rows = [['Deal', 'Prospect', 'Property', 'Type', 'Total', 'Received', 'Pending', 'Status', 'Due']].concat(S.brok.map((b) => { const s = brokState(b); return [s.d.id, prosById(s.d.cid).name, s.d.prop, PURPOSE[dealPurpose(s.d)], s.tot, s.rec, s.pend, s.st, b.due]; })); const csv = rows.map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n');
       return wrap('Export brokerage', `<div class="sub">CSV preview — select and copy it into a spreadsheet. Direct file download is available in the live product.</div><textarea readonly rows="9" style="font-family:'IBM Plex Mono',monospace;font-size:12px">${esc(csv)}</textarea>`, btn('Close', { k: 'sec', a: 'data-act="closeModal"' }), 640); }
@@ -1987,6 +1992,9 @@ function view(R) {
     case 'followups': return followupsView();
     case 'deals': return R.b === 'new' ? dealForm() : R.b ? dealDetail(R.b) : dealsView();
     case 'brokerage': return R.b ? brokDetail(R.b) : brokerageView();
+    case 'tasks': return OPS.tasksView(R.b);
+    case 'vendors': return OPS.vendorsView();
+    case 'renewals': return OPS.renewalsView();
     case 'team': return teamView(); case 'account': return accountView(); case 'settings': return settingsView(); case 'import': return importView(); case 'export': return exportView(); case 'masters': return mastersView(); case 'capture': return captureView(); case 'upload': return uploadView(R);
     default: return page('Page not found', '', '', card(btn('Go to dashboard', { href: '#/dashboard' })));
   }
@@ -2249,7 +2257,7 @@ const ACTS: Record<string, ActHandler> = {
   // Generate an invoice number.
   genInvoice(el) { const b = S.brok[Number(el.dataset.i)]; const n = b.deal.slice(-4); b.inv = { buyer: 'INV-2026-' + n + '-B', owner: 'INV-2026-' + n + '-O', at: dayLbl(today) }; S.modal = { t: 'invoice', id: b.deal }; render(); },
   // Send a payment reminder.
-  remind(el) { const b = S.brok[Number(el.dataset.i)]; const s = brokState(b); const side = el.dataset.side; const who = side === 'owner' ? propById(s.d.prop).owner : prosById(s.d.cid).name; b.reminders.unshift({ to: who + ' (' + (side === 'owner' ? (s.d.kind === 'sale' ? 'owner' : 'landlord') : (s.d.kind === 'sale' ? 'buyer' : 'tenant')) + ')', via: 'WhatsApp', at: 'Just now' }); toast('Reminder sent to ' + who); },
+  remind(el) { const b = S.brok[Number(el.dataset.i)]; const s = brokState(b); const side = el.dataset.side; const who = side === 'owner' ? s.d.sellerName || propById(s.d.prop).owner : prosById(s.d.cid).name; b.reminders.unshift({ to: who + ' (' + (side === 'owner' ? (s.d.kind === 'sale' ? 'owner' : 'landlord') : (s.d.kind === 'sale' ? 'buyer' : 'tenant')) + ')', via: 'WhatsApp', at: 'Just now' }); toast('Reminder sent to ' + who); },
   // Waive (part of) the brokerage.
   doWaive(el) { const b = S.brok.find((x) => x.deal === el.dataset.id); b.override = S.modal.k2; b.notes = S.modal.k2 + (S.d.waive.reason ? ': ' + S.d.waive.reason : ''); S.modal = null; toast('Marked as ' + b.override); },
   // Reopen a waived/closed brokerage.
@@ -2605,7 +2613,7 @@ Object.assign(ACTS, {
     }
     const eid = S.d.propEditId; const old = eid ? propById(eid) : null; const pr = d.projectId ? projById(d.projectId) : null;
     const srcs = ['owner', 'broker', 'portal'].filter((k) => d.src[k]); const srcLbl = srcs.length ? srcs[0][0].toUpperCase() + srcs[0].slice(1) : 'Owner';
-    const o = { id: eid || '', purpose: d.purpose, cat: d.cat, sub: d.sub, title: (PT[ptKind(d.cat, d.sub)].bhk && d.bhk ? d.bhk + ' BHK ' : '') + d.sub, projectId: d.projectId, unit: [d.addr.flat, d.addr.tower, d.addr.street].filter(Boolean).join(', ') || (pr ? pr.name : '—'), loc: (d.place ? d.place.sub.split(',').slice(0, 2).join(',') : d.addr.street) || '—', bhk: PT[ptKind(d.cat, d.sub)].bhk ? Number(d.bhk) || 0 : 0, area: Number(d.sbu) || Number(d.carpet) || 0, carpet: Number(d.carpet) || 0, sbu: Number(d.sbu) || 0, furn: d.furn, priceL: price, quotedL: parseL(d.quoted) || price, rentK: rent, status: draft ? 'Draft' : (old && old.status !== 'Draft' ? old.status : 'Available'), source: srcLbl, sources: srcs, owner: (d.owner.name || '').trim() || (d.src.broker ? d.broker.company : '') || '—', ownerPhone: d.owner.mobile ? '+91 ' + d.owner.mobile : '', created: old ? old.created : iso(today), form: d };
+    const o = { id: eid || '', ownerSince: old?.ownerSince, purpose: d.purpose, cat: d.cat, sub: d.sub, title: (PT[ptKind(d.cat, d.sub)].bhk && d.bhk ? d.bhk + ' BHK ' : '') + d.sub, projectId: d.projectId, unit: [d.addr.flat, d.addr.tower, d.addr.street].filter(Boolean).join(', ') || (pr ? pr.name : '—'), loc: (d.place ? d.place.sub.split(',').slice(0, 2).join(',') : d.addr.street) || '—', bhk: PT[ptKind(d.cat, d.sub)].bhk ? Number(d.bhk) || 0 : 0, area: Number(d.sbu) || Number(d.carpet) || 0, carpet: Number(d.carpet) || 0, sbu: Number(d.sbu) || 0, furn: d.furn, priceL: price, quotedL: parseL(d.quoted) || price, rentK: rent, status: draft ? 'Draft' : (old && old.status !== 'Draft' ? old.status : 'Available'), source: srcLbl, sources: srcs, owner: (d.owner.name || '').trim() || (d.src.broker ? d.broker.company : '') || '—', ownerPhone: d.owner.mobile ? '+91 ' + d.owner.mobile : '', created: old ? old.created : iso(today), form: d };
     if (!draft && (!o.id || o.id.startsWith('DR'))) { const pre = (d.cat === 'Residential' ? 'R' : d.cat === 'Commercial' ? 'C' : 'L') + (d.purpose === 'sale' ? 'S' : 'R'); let n = S.props.filter((p) => p.id.startsWith(pre)).length + 1; while (propById(pre + String(n).padStart(3, '0'))) n++; o.id = pre + String(n).padStart(3, '0'); }
     if (draft && !o.id) { let n = S.props.filter((p) => p.id.startsWith('DR')).length + 1; while (propById('DR' + n)) n++; o.id = 'DR' + n; }
     if (eid) { const i = S.props.findIndex((p) => p.id === eid); S.props[i] = o; } else S.props.push(o);
@@ -3686,6 +3694,17 @@ ACTS.doInvite = function (el, e) {
   if (S.team.length > before) { const t = S.team[S.team.length - 1]; S.d.spw = { email: t.email || '', next: '', again: '' }; S.err = {}; S.modal = { t: 'setpw', n: t.name, fresh: 1 }; render(); }
 };
 // Dialogs for the team screens + a notifications list built from real data.
+// Reminders worked out from the records on screen (listed under the server notifications).
+function notifHints() {
+    const td = iso(today); const tm = iso(addDays(today, 1)); const it = [];
+    S.leads.filter((l) => l.stage === 'Lead').slice(0, 3).forEach((l) => it.push(['New lead · ' + l.name, l.source || '', '#/leads/' + l.id]));
+    S.alerts.filter((a) => !a.seen).slice(0, 3).forEach((a) => it.push(['New property match', a.prop + ' fits ' + a.req, '#/matches']));
+    S.visits.filter((v) => (v.date === td || v.date === tm) && !['Cancelled', 'Completed'].includes(v.status)).slice(0, 4).forEach((v) => it.push(['Visit ' + (v.date === td ? 'today' : 'tomorrow'), v.id + ' · ' + fmt12(v.time), '#/visits/' + v.id]));
+    { const n = S.fus.filter((f) => !f.done && f.due === 'today').length; if (n) it.push(['Follow-ups due today', n + ' open', '#/followups']); }
+    if (canA('approveExports')) { const n = S.exportReq.filter((r) => r.status === 'Pending').length; if (n) it.push(['Export requests waiting', n + ' to review', '#/export']); }
+    if (canA('masters')) { const n = S.mreq.filter((r) => r.status === 'Pending').length; if (n) it.push(['Change requests waiting', n + ' for the masters lists', '#/masters']); }
+  return it;
+}
 const _modalExtraTeam = modalExtra;
 modalExtra = function (m, wrap, cancel, D) {
   // Pick the modal body by its type.
@@ -3700,16 +3719,6 @@ modalExtra = function (m, wrap, cancel, D) {
     }
     case 'rmmember':
       return wrap('Remove ' + esc(m.n) + '?', `<div class="note" style="background:var(--err-soft);border-color:var(--err);color:var(--err)">${ico('info', 18)}<div>Their sign-in is deleted and cannot be undone. Records they created stay in the CRM.</div></div><div class="sub">To stop access but keep them on the team, use Deactivate instead.</div>`, cancel + btn('Remove', { k: 'danger', a: 'data-act="doRmMember"' }));
-    case 'notif': {
-      const td = iso(today); const tm = iso(addDays(today, 1)); const it = [];
-      S.leads.filter((l) => l.stage === 'Lead').slice(0, 3).forEach((l) => it.push(['New lead · ' + l.name, l.source || '', '#/leads/' + l.id]));
-      S.alerts.filter((a) => !a.seen).slice(0, 3).forEach((a) => it.push(['New property match', a.prop + ' fits ' + a.req, '#/matches']));
-      S.visits.filter((v) => (v.date === td || v.date === tm) && !['Cancelled', 'Completed'].includes(v.status)).slice(0, 4).forEach((v) => it.push(['Visit ' + (v.date === td ? 'today' : 'tomorrow'), v.id + ' · ' + fmt12(v.time), '#/visits/' + v.id]));
-      { const n = S.fus.filter((f) => !f.done && f.due === 'today').length; if (n) it.push(['Follow-ups due today', n + ' open', '#/followups']); }
-      if (canA('approveExports')) { const n = S.exportReq.filter((r) => r.status === 'Pending').length; if (n) it.push(['Export requests waiting', n + ' to review', '#/export']); }
-      if (canA('masters')) { const n = S.mreq.filter((r) => r.status === 'Pending').length; if (n) it.push(['Change requests waiting', n + ' for the masters lists', '#/masters']); }
-      return wrap('Notifications', `<div class="list" style="margin:-20px">${it.map((n) => `<a class="li" href="${n[2]}" data-act="closeModal"><div class="grow"><b>${esc(n[0])}</b><div class="sub">${esc(n[1])}</div></div></a>`).join('') || '<div class="li sub">You are all caught up.</div>'}</div>`, btn('Notification settings', { k: 'ghost', href: '#/settings', a: 'data-act="closeModal"' }) + btn('Close', { k: 'sec', a: 'data-act="closeModal"' }), 480);
-    }
   }
   return _modalExtraTeam(m, wrap, cancel, D);
 };
@@ -3869,6 +3878,13 @@ Object.assign(ACTS, {
     S.tab.matchSel = []; S.modal = null; toast('Logged: ' + note); render();
   },
 });
+
+// Operations screens: installed last so they can wrap the final versions of the deal actions.
+OPS = installOps({ S, ADAPTER, ACTS, esc, ico, btn, card, page, fld, badge, kv, empty, seg, tabsBar, inr, dateTxt, iso, today, propById, propLabel, canR, canW,
+  toast: (t: string) => toast(t), render: () => render(), go: (h: string) => go(h), hints: () => notifHints(),
+  on: (type: string, fn: (e: any) => void) => _doc.addEventListener(type, fn), onStop: (fn: () => void) => _off.push(fn) });
+const _modalExtraOps = modalExtra;
+modalExtra = function (m: Rec, wrap: (...a: any[]) => string, cancel: string, D: Rec) { const own = OPS.modal(m, wrap, cancel); return own != null ? own : _modalExtraOps(m, wrap, cancel, D); };
 
 if (location.hash && location.hash.startsWith('#/')) history.replaceState({}, '', location.hash.slice(1));
 else if (location.pathname === '/' || location.pathname === '') history.replaceState({}, '', '/dashboard');
