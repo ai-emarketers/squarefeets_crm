@@ -1366,15 +1366,184 @@ function visitDetail(id) {
     <div class="stack">${card(`<h2>Map</h2>${ph(180, 'Map preview')}${btn('Directions', { k: 'sec', a: 'data-act="toast" data-t="Opens Google Maps directions in the live product"' })}`)}${card(docPanel('visit:' + v.id, { title: 'Attachments' }))}</div></div>`);
 }
 // Follow-ups screen.
+
+
 function followupsView() {
-  const tab = S.tab.fu || 'today'; const pf = S.f.fus || 'all';
-  // Follow-ups for a tab: done ones, or the open ones matching the person filter.
-  const fq = (S.q.fus || '').trim(); const items = (k) => S.fus.filter((f) => (pf === 'all' || f.p === pf) && (!fq || kw(hay(f), fq)) && (k === 'done' ? f.done : !f.done && f.due === k));
+  const tab = S.tab.fu || 'today';
+  const pf = S.f.fus || 'all';
+  const fq = (S.q.fus || '').trim();
+
+  const items = (k) => S.fus.filter((f) =>
+    (pf === 'all' || f.p === pf) &&
+    (!fq || kw(hay(f), fq)) &&
+    (k === 'done' ? f.done : !f.done && f.due === k)
+  );
+
+  // Format time to 12-hour format with AM/PM.
+  const formatFuTime = (value) => {
+    if (!value) return '';
+
+    const match = String(value).match(
+      /^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i
+    );
+
+    if (!match) return value;
+
+    let hours = Number(match[1]);
+    const minutes = match[2];
+    let period = match[3];
+
+    if (!period) {
+      period = hours >= 12 ? 'PM' : 'AM';
+      hours = hours % 12 || 12;
+    } else {
+      period = period.toUpperCase();
+      hours = hours % 12 || 12;
+    }
+
+    return `${hours}:${minutes} ${period}`;
+  };
+
   const list = items(tab);
-  return page('Follow-ups', 'Your personal task list for leads and prospects', btn('Add follow-up', { i: 'plus', a: 'data-act="openModal" data-m="fu"' }),
-    `<div class="head">${searchBox('q.fus', 'Search follow-ups — name, note, type…')}${seg([['all', 'All'], ['sale', 'Sale'], ['rent', 'Rent/Lease']], pf, 'fus')}</div>${tabsBar('fu', [['overdue', 'Overdue (' + items('overdue').length + ')'], ['today', 'Today (' + items('today').length + ')'], ['upcoming', 'Upcoming (' + items('upcoming').length + ')'], ['done', 'Done (' + items('done').length + ')']], tab)}
-    ${card(list.length ? `<div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${list.map((f) => `<div class="li fu"><div class="av">${initials(f.who)}</div><div class="grow"><b>${esc(f.who)}</b> ${PURPOSE[f.p] ? badge(PURPOSE[f.p], f.p === 'rent' ? 'blue' : '') : ''}<div class="sub">${esc(f.note)}</div></div>${badge(f.kind)}<span class="sub hide-m">${esc(f.when)}</span>${f.done ? badge('Done', 'ok') : btn('Snooze', { k: 'sec sm', a: `data-act="fuSnooze" data-id="${f.id}"` }) + btn('Mark done', { k: 'ghost sm', a: `data-act="fuDone" data-id="${f.id}"` })}${rowActs('fu', f.id)}</div>`).join('')}</div>` : empty('Nothing here', 'You’re all caught up.'))}`);
+
+  return page(
+    'Follow-ups',
+    'Manage your leads and prospect follow-ups',
+    btn('Add follow-up', {
+      i: 'plus',
+      a: 'data-act="openModal" data-m="fu"'
+    }),
+
+    `<style>
+      .fu-list {
+        display:flex;
+        flex-direction:column;
+        gap:10px;
+      }
+
+      .fu-item {
+        padding:14px 16px;
+        border:1px solid var(--border);
+        border-radius:12px;
+        background:var(--card);
+      }
+
+      .fu-row {
+        display:flex;
+        align-items:center;
+        gap:12px;
+        width:100%;
+      }
+
+      .fu-details {
+        display:flex;
+        align-items:center;
+        gap:12px;
+        flex:1;
+        min-width:0;
+        flex-wrap:wrap;
+      }
+
+      .fu-name {
+        font-size:14px;
+        font-weight:700;
+      }
+
+      .fu-time {
+        font-size:13px;
+        color:var(--muted);
+        white-space:nowrap;
+        font-weight:500;
+      }
+
+      .fu-ampm {
+        font-weight:700;
+        color:var(--text);
+      }
+
+      .fu-actions {
+        display:flex;
+        align-items:center;
+        justify-content:flex-end;
+        gap:7px;
+        margin-left:auto;
+        flex-shrink:0;
+      }
+
+      .fu-note {
+        margin-top:9px;
+        font-size:13px;
+        color:var(--muted);
+        line-height:1.5;
+      }
+
+      @media(max-width:700px) {
+        .fu-row {
+          flex-wrap:wrap;
+        }
+
+        .fu-actions {
+          width:100%;
+          justify-content:flex-end;
+          flex-wrap:wrap;
+        }
+      }
+    </style>
+
+    <div class="head">
+      ${searchBox('q.fus','Search follow-ups — name, note, type…')}
+      ${seg([['all','All'],['sale','Sale'],['rent','Rent/Lease']],pf,'fus')}
+    </div>
+
+    ${tabsBar('fu', [
+      ['overdue','Overdue (' + items('overdue').length + ')'],
+      ['today','Today (' + items('today').length + ')'],
+      ['upcoming','Upcoming (' + items('upcoming').length + ')'],
+      ['done','Done (' + items('done').length + ')']
+    ],tab)}
+
+    ${card(list.length ? `
+      <div class="fu-list">
+        ${list.map((f) => `
+          <div class="fu-item">
+            <div class="fu-row">
+
+              <div class="fu-details">
+                <span class="fu-name">${esc(f.who)}</span>
+                <span class="fu-time">
+                  ◷ ${esc(formatFuTime(f.when))}
+                </span>
+              </div>
+
+              <div class="fu-actions">
+                ${!f.done ? `
+                  ${btn('Snooze',{
+                    k:'sec sm',
+                    a:`data-act="fuSnooze" data-id="${f.id}"`
+                  })}
+
+                  ${btn('Mark done',{
+                    k:'ghost sm',
+                    a:`data-act="fuDone" data-id="${f.id}"`
+                  })}
+                ` : badge('Done','ok')}
+                ${rowActs('fu',f.id)}
+              </div>
+
+            </div>
+
+            ${f.note ? `
+              <div class="fu-note">
+                ${esc(f.note)}
+              </div>
+            ` : ''}
+          </div>
+        `).join('')}
+      </div>
+    ` : empty('Nothing here','You’re all caught up.'))}`
+  );
 }
+
 
 /* ------------------------------------------------------------ deals & brokerage */
 /* Deals pipeline and brokerage/commission handling. */
