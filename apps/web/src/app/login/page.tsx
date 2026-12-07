@@ -39,7 +39,7 @@ export default function Login() {
       {/* brand panel: logo, headline, selling points and a decorative skyline */}
       <section className="lg-brand">
         <div className="lg-mark">
-          <svg width="44" height="40" viewBox="250 30 525 475" aria-hidden="true"><path d="M510 38 L768 478 L512 214 L256 474 Z" fill="#D4AF5F" /><g fill="#F5EFE0"><rect x="428" y="340" width="62" height="60" /><rect x="528" y="340" width="62" height="60" /><rect x="428" y="438" width="62" height="60" /><rect x="528" y="438" width="62" height="60" /></g></svg>
+          <svg width="44" height="40" viewBox="250 30 525 475" aria-hidden="true"><path className="sf-mark-roof" d="M510 38 L768 478 L512 214 L256 474 Z" /><g className="sf-mark-win"><rect x="428" y="340" width="62" height="60" /><rect x="528" y="340" width="62" height="60" /><rect x="428" y="438" width="62" height="60" /><rect x="528" y="438" width="62" height="60" /></g></svg>
           <div className="lg-name"><b className="sf-word">Squarefeets</b><span className="sf-tag">The Realty Hub</span></div>
         </div>
         <div className="lg-pitch">
