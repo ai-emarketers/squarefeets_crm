@@ -60,8 +60,23 @@ async function many(svc: any, rows: any[]) {
 }
 
 // Entry point: wipes everything, then re-creates org, team, all collections, KV data, documents and counters.
+// SEED_DEMO=false: start empty, with only the company, the master lists and one Owner login (for the live server).
+const CLEAN = String(process.env.SEED_DEMO || '').toLowerCase() === 'false';
+function makeClean() {
+  for (const k of ['projects', 'props', 'leads', 'prospects', 'reqs', 'visits', 'fus', 'deals', 'brok', 'mreq', 'alerts', 'viewLog', 'exportLog', 'imports', 'exportReq']) seed[k] = [];
+  seed.files = {};
+  const boss = seed.team.find((t: any) => t.role === 'Owner');
+  seed.team = [{ ...boss, name: process.env.SEED_ADMIN_NAME || 'Owner', phone: '', corp: '', alt: '' }];
+  Object.assign(seed.org, { name: process.env.SEED_ORG_NAME || 'Square Feet Realty', rera: '', gstin: '', bank: '' });
+  for (const k of Object.keys(seed.org.portals || {})) seed.org.portals[k] = false;
+}
+
 async function main() {
-  console.log(`Seeding demo data (dates shifted by ${shiftDays} days)…`);
+  if (CLEAN) {
+    if (!process.env.SEED_ADMIN_EMAIL || !process.env.SEED_ADMIN_PASSWORD) throw new Error('Set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD first.');
+    makeClean();
+  }
+  console.log(CLEAN ? 'Starting with an empty CRM…' : `Seeding demo data (dates shifted by ${shiftDays} days)…`);
   // first admin sign-in; override with SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD in .env
   const email = (process.env.SEED_ADMIN_EMAIL || 'anil@sharmaproperty.in').toLowerCase();
   const password = process.env.SEED_ADMIN_PASSWORD || 'ChangeMe@123';
@@ -130,7 +145,7 @@ async function main() {
   for (const pre of ['RS', 'RR', 'CS', 'CR', 'LS', 'LR']) counters['property-' + pre] = maxNum(seed.props.filter((p: any) => p.id.startsWith(pre)), /^[A-Z]{2}(\d+)$/);
   for (const key of Object.keys(counters)) await prisma.counter.create({ data: { key, n: counters[key] } });
 
-  console.log(`Done. Sign in with ${email} / ${password}`);
+  console.log(CLEAN ? `Done. Sign in with ${email} and the password you set.` : `Done. Sign in with ${email} / ${password}`);
 }
 
 // Run, report errors with a non-zero exit code, always close the DB connection.

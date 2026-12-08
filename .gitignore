@@ -22,6 +22,8 @@ next-env.d.ts
 apps/api/uploads/*
 !apps/api/uploads/.gitkeep
 pgdata/
+# backups: real customer data, never goes to Git
+backups/
 *.log
 npm-debug.log*
 

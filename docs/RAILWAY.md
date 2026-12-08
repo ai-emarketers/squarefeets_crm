@@ -55,6 +55,27 @@ Both folders already contain a `railway.json` (build + start + health-check sett
 ## Updating later
 Push to `main` → Railway rebuilds and redeploys both services. Database changes are applied automatically at API start (`prisma migrate deploy`).
 
+## Starting the live server without demo data
+Before the **first** start of a new `api` service, add these variables. The CRM then starts empty, with one Owner login.
+
+| Variable | Value |
+| --- | --- |
+| `SEED_DEMO` | `false` |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | the Owner's login |
+| `SEED_ADMIN_NAME` | the Owner's name |
+| `SEED_ORG_NAME` | the company name |
+
+They are read only while the database is empty. They never clear a database that already has users.
+
+## Backups
+`npm run backup` in `apps/api` saves the whole database into `apps/api/backups/<date>/` and keeps the latest 14. It needs PostgreSQL's
+`pg_dump` on the computer, the same version as the server or newer.
+
+- **Your PC:** `npm run backup` (uses `DATABASE_URL` from `apps/api/.env`; uploaded files are copied too).
+- **Railway:** copy `DATABASE_PUBLIC_URL` from Railway → Postgres → Variables, then in PowerShell:
+  `$env:BACKUP_URL="<that address>"; npm run backup`. Uploaded files are on the `/data` volume and are not included; turn on Railway's volume backups for those.
+- **Restore** (replaces what is in that database): `pg_restore --clean --if-exists --no-owner -d "<database address>" database.dump`
+
 ## If something fails
 | Symptom | Fix |
 | --- | --- |

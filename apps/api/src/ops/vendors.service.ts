@@ -18,7 +18,8 @@ export class VendorsService {
   /** Vendors and bills (with payments, balance and attachments). Task pickers need vendor names, so those are always given. */
   async state(user: AuthUser) {
     const vendors = await this.db.vendor.findMany({ orderBy: { name: 'asc' } });
-    if ((await this.perms.level(user, 'vendors')) === 'none') return { vendors: vendors.map((v: any) => ({ id: v.id, name: v.name, trade: v.trade, active: v.active })), bills: [] };
+    const level = await this.perms.level(user, 'vendors');
+    if (level === 'none') return { vendors: vendors.map((v: any) => ({ id: v.id, name: v.name, trade: v.trade, active: v.active })), bills: [] };
     const [bills, payments, files] = await Promise.all([
       this.db.vendorBill.findMany({ orderBy: { createdAt: 'desc' } }),
       this.db.vendorPayment.findMany({ orderBy: { createdAt: 'asc' } }),
@@ -26,7 +27,12 @@ export class VendorsService {
     ]);
     const see = await this.perms.canSeeNumbers(user);
     return {
-      vendors: vendors.map((v: any) => (see ? v : { ...v, phone: v.phone ? '••••••' + v.phone.slice(-3) : '', email: v.email ? '•••' : '' })),
+      vendors: vendors.map((v: any) => ({
+        ...v,
+        ...(see ? {} : { phone: v.phone ? '••••••' + v.phone.slice(-3) : '', phone2: v.phone2 ? '••••••' + v.phone2.slice(-3) : '', email: v.email ? '•••' : '' }),
+        // bank details only for people who may record payments
+        ...(level === 'write' ? {} : { account: v.account ? '••••' + v.account.slice(-4) : '', ifsc: '', upi: v.upi ? '•••' : '' }),
+      })),
       bills: bills.map((b: any) => {
         const pays = payments.filter((p: any) => p.billId === b.id);
         const paid = round(pays.reduce((a: number, p: any) => a + p.amount, 0));
@@ -44,9 +50,12 @@ export class VendorsService {
     const has = (k: string) => b && b[k] !== undefined;
     if (has('name')) { d.name = text(b.name, 120); if (!d.name) throw new BadRequestException('Enter the vendor’s name.'); }
     if (has('kind')) d.kind = oneOf(b.kind, ['Vendor', 'Contractor'] as const, 'Vendor');
-    for (const [k, max] of [['trade', 80], ['gstin', 20], ['address', 300], ['notes', 1000]] as const) if (has(k)) d[k] = text(b[k], max);
+    for (const [k, max] of [['trade', 80], ['gstin', 20], ['address', 300], ['notes', 1000], ['payee', 120], ['bankName', 80]] as const) if (has(k)) d[k] = text(b[k], max);
     // a masked value sent back by a user who cannot see numbers must not replace the real one
-    for (const k of ['phone', 'email'] as const) if (has(k) && !(existing && String(b[k]).includes('•'))) d[k] = text(b[k], 120);
+    for (const k of ['phone', 'phone2', 'email'] as const) if (has(k) && !(existing && String(b[k]).includes('•'))) d[k] = text(b[k], 120);
+    if (has('account')) { d.account = text(b.account, 30).replace(/[\s-]/g, ''); if (d.account && !/^\d{6,20}$/.test(d.account)) throw new BadRequestException('Account number should be 6 to 20 digits.'); }
+    if (has('ifsc')) { d.ifsc = text(b.ifsc, 20).replace(/\s/g, '').toUpperCase(); if (d.ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(d.ifsc)) throw new BadRequestException('IFSC looks wrong. It is 11 characters, like HDFC0001234.'); }
+    if (has('upi')) { d.upi = text(b.upi, 80); if (d.upi && !/^[\w.-]+@[\w.-]+$/.test(d.upi)) throw new BadRequestException('UPI ID looks wrong. It is like name@bank.'); }
     if (has('active')) d.active = !!b.active;
     return d;
   }

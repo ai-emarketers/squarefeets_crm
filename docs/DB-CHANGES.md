@@ -80,3 +80,18 @@ them in their own Google account. While the Google consent screen is in "Testing
 their access after 7 days until the app is published.
 
 Test: `npm run test:ops` (from `apps/api`).
+
+## Follow-up templates (migrations `20261208120000_message_templates`, `20261208130000_simple_templates`)
+
+New table `MessageTemplate`: name, email subject, email body, WhatsApp text. Runs by itself on Railway; on your PC run `npx prisma migrate deploy`
+and `npx prisma generate` in `apps/api`.
+
+- `GET /api/templates`: any signed-in user. `POST`, `PATCH /:id`, `DELETE /:id`: roles with the "Edit masters" permission.
+- `POST /api/mail/message`: emails one follow-up to a prospect/lead at their saved address (needs follow-ups write + see numbers).
+
+Test: `npm run test:templates` (from `apps/api`).
+
+## Vendor payment details (migration `20261208140000_vendor_payment_details`)
+
+New `Vendor` columns: `phone2`, `payee`, `bankName`, `account`, `ifsc`, `upi`. Runs by itself on Railway; on your PC stop the API, then run
+`npx prisma migrate deploy` and `npx prisma generate` in `apps/api`.

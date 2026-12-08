@@ -23,6 +23,7 @@ import { InboundModule } from './inbound/inbound.module';
 import { WebsiteModule } from './website/website.module';
 import { CaptureModule } from './capture/capture.module';
 import { OpsModule } from './ops/ops.module';
+import { TemplatesModule } from './templates/templates.module';
 import { HealthController } from './health.controller';
 
 // AppModule: root module — config, database, every feature module, and the global auth guards.
@@ -33,6 +34,7 @@ import { HealthController } from './health.controller';
     // one module per business area
     ProjectsModule, PropertiesModule, LeadsModule, ProspectsModule, RequirementsModule, VisitsModule,
     FollowUpsModule, DealsModule, BrokerageModule, TeamModule, ExportsModule, FilesModule, MailModule, CaptureModule, ShareModule, WebsiteModule, InboundModule,
+    TemplatesModule, // WhatsApp / email template master
     OpsModule, // tasks, vendors, renewals, property interest, notifications
     StateModule, // bootstrap + sync endpoints used by the web app (depends on the modules above)
   ],

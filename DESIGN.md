@@ -3,15 +3,15 @@ name: SquareFeets Realty CRM
 description: A mobile-first, calm and utilitarian CRM for independent Indian real-estate brokers.
 colors:
   primary: "#2F4A7A"
-  primary-soft: "#EAEEF5"
-  primary-line: "#C9D3E4"
+  primary-soft: "#EBF0F9"
+  primary-line: "#C6D2E6"
   primary-dark-mode: "#9DB4E0"
-  ink: "#27304A"
-  muted: "#5F667B"
-  canvas: "#F4F2EC"
-  surface: "#FFFEFB"
-  line: "#E1DDD0"
-  line-soft: "#ECE9DF"
+  ink: "#1E2A47"
+  muted: "#576079"
+  canvas: "#F4F6FA"
+  surface: "#FFFFFF"
+  line: "#DEE4EE"
+  line-soft: "#EDF1F7"
   field-border: "#858996"
   success: "#157347"
   success-soft: "#E4F5EC"
@@ -21,13 +21,13 @@ colors:
   danger-soft: "#FDECEA"
 typography:
   headline:
-    fontFamily: "Playfair Display, Georgia, Times New Roman, serif"
+    fontFamily: "IBM Plex Sans, system-ui, sans-serif"
     fontSize: "23px"
     fontWeight: 600
     lineHeight: 1.25
     letterSpacing: "-0.01em"
   title:
-    fontFamily: "Playfair Display, Georgia, Times New Roman, serif"
+    fontFamily: "IBM Plex Sans, system-ui, sans-serif"
     fontSize: "16px"
     fontWeight: 600
   body:
@@ -83,7 +83,7 @@ components:
 
 **Creative North Star: "The Broker's Pocket Ledger"**
 
-A broker uses this between site visits, on a phone, often one-handed. The system is calm, flat and dependable: warm white cards on a warm paper canvas, one navy, taken from the squarefeetsrealty.com website, for actions, and colour reserved for status (success, warning, danger). Nothing decorates; everything scans.
+A broker uses this between site visits, on a phone, often one-handed. The system is calm, flat and dependable: white cards on a cool, light canvas, one navy, taken from the squarefeetsrealty.com website, for actions, and colour reserved for status (success, warning, danger). Nothing decorates; everything scans.
 
 Mobile is the primary design target and larger screens (tablet 768, laptop 1100, desktop 1600) expand from it. Light is the default and the squarefeetsrealty.com look; a warm charcoal dark mode (no dark blue) is supported through `prefers-color-scheme` and a `data-theme` override.
 

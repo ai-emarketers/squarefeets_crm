@@ -12,6 +12,12 @@
  */
 // Types shared with sync.ts (the state shape, the adapter the engine talks to, click handlers).
 import { installOps } from './ops-screens';
+import { installTemplates } from './template-screens';
+import { installLists } from './list-tools';
+import { installPhotos } from './photo-slider';
+import { installVoiceNotes } from './voice-note';
+import { fuDate, fuDay, fuDue, installFollowupAlerts } from './followup-alerts';
+import { installTimePicker, showTime } from './time-picker';
 import type { ActHandler, Boot, EngineAdapter, EngineState, Rec } from './engine-types';
 
 // Entry point: mounts the whole CRM UI into `host`, wires events, and returns a function that tears it down again.
@@ -45,12 +51,14 @@ const IC: Record<string, string> = {
   plus: 'M12 5v14M5 12h14', check: 'M5 12l5 5L20 7', close: 'M6 6l12 12M18 6L6 18', down: 'M6 9l6 6 6-6',
   menu: 'M4 7h16M4 12h16M4 17h16', edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
   pin: 'M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0M12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6',
+  mic: 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3M5 11a7 7 0 0 0 14 0M12 18v3',
   phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2',
   chat: 'M21 12a8 8 0 0 1-11.7 7L4 20l1.1-4.3A8 8 0 1 1 21 12',
   upload: 'M12 16V4M7 9l5-5 5 5M4 20h16', file: 'M14 3H6v18h12V7zM14 3v4h4',
   back: 'M15 6l-6 6 6 6', img: 'M3 3h18v18H3zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3M21 15l-5-5L5 21',
   locate: 'M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4M12 2v3M12 19v3M2 12h3M19 12h3',
   info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M12 8v5M12 16h.01',
+  shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4', download: 'M12 4v12M7 11l5 5 5-5M4 20h16', sparkle: 'M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z',
   mail: 'M3 6h18v12H3zM3 7l9 6 9-6', sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8M12 2v2M12 20v2M2 12h2M20 12h2'
 };
 // Render an icon by name as an inline <svg> of the given size.
@@ -189,6 +197,13 @@ let reqForm: (...a: any[]) => any = reqForm0;
 let render: (...a: any[]) => any = render0;
 // Tasks, vendors, renewals, property discussions and notifications (ops-screens.ts); installed at the end of startCrm.
 let OPS: ReturnType<typeof installOps> | null = null;
+// Message templates and sending a follow-up (template-screens.ts); installed at the end of startCrm.
+let TPL: ReturnType<typeof installTemplates> | null = null;
+// Sorting and pagination of every list (list-tools.ts).
+let LISTS: ReturnType<typeof installLists> | null = null;
+let PHOTOS: any;
+let VOICE: ReturnType<typeof installVoiceNotes> | null = null; // voice notes on tasks
+let FUA: ReturnType<typeof installFollowupAlerts> | null = null; // follow-up reminders under the bell
 const S: EngineState = {
   amen: AMEN0,
   projects: [
@@ -355,6 +370,7 @@ function fld(label, p, o: Rec = {}) {
   const v = get(S, p); const id = 'f_' + p.replace(/\./g, '_'); let ctl; const er = S.err && S.err[p];
   const aria = !label ? ` aria-label="${esc(o.aria || p.split('.').pop().replace(/([A-Z])/g, ' $1').toLowerCase())}"` : '';
   if (o.opts) ctl = `<div class="inp sel"><select id="${id}" data-f="${p}" ${o.rer ? 'data-render="1"' : ''}${aria}>${o.opts.map((x) => { const a = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(a[0])}" ${String(v) === String(a[0]) ? 'selected' : ''}>${esc(a[1])}</option>`; }).join('')}</select></div>`;
+  else if (o.type === 'time') ctl = `<div class="inp tp"><input id="${id}" data-tp-text="${p}" type="text" value="${esc(showTime(v))}" placeholder="hh:mm AM" autocomplete="off"${aria}><button type="button" class="tp-btn" data-tp-open="${p}" aria-label="Choose a time">${ico('clock', 18)}</button></div>`;
   else if (o.rows) ctl = `<textarea id="${id}" data-f="${p}" rows="${o.rows}" placeholder="${esc(o.ph || '')}"${aria}>${esc(v || '')}</textarea>`;
   else ctl = `<div class="inp">${o.pre ? `<span class="pre">${o.pre}</span>` : ''}<input id="${id}" data-f="${p}" type="${o.type || 'text'}"${contactAttrs(p)} value="${esc(v == null ? '' : v)}" placeholder="${esc(o.ph || '')}" ${o.rer ? 'data-render="1"' : ''}${aria}>${o.suf ? `<span class="suf">${o.suf}</span>` : ''}</div>`;
   return `<label class="fld${er ? ' err' : ''}${fldSize(label, p, o)}" ${o.style ? `style="${o.style}"` : ''}>${label ? `<span class="l">${label}${o.req ? ' <span class="req">*</span>' : ''}</span>` : ''}${ctl}${er ? `<span class="emsg" role="alert">${esc(er)}</span>` : o.hint ? `<small>${o.hint}</small>` : ''}</label>`;
@@ -445,12 +461,13 @@ function shell(R, body) {
   return `<div class="app${S.nav ? ' navopen' : ''}">
   <aside class="side" aria-label="Main navigation">
     <div class="brand"><div class="sf-brand-mark"><svg viewBox="250 30 525 475" aria-hidden="true"><path class="sf-mark-roof" d="M510 38 L768 478 L512 214 L256 474 Z"/><g class="sf-mark-win"><rect x="428" y="340" width="62" height="60"/><rect x="528" y="340" width="62" height="60"/><rect x="428" y="438" width="62" height="60"/><rect x="528" y="438" width="62" height="60"/></g></svg><div><span class="sf-word">Squarefeets</span><span class="sf-tag">The Realty Hub</span></div></div></div>
-    ${navs.map((n) => `<a class="nav${on === n[0] ? ' on' : ''}" href="#/${n[0]}">${ico(n[2], 20)}${n[1]}</a>`).join('')}
+    ${navs.filter((n) => n[0] !== 'settings').map((n) => `<a class="nav${on === n[0] ? ' on' : ''}" href="#/${n[0]}">${ico(n[2], 20)}${n[1]}</a>`).join('')}
     <div class="grow"></div>
     ${canA('import') ? `<a class="nav${on === 'import' ? ' on' : ''}" href="#/import">${ico('upload', 20)}Import data</a>` : ''}
     ${canExportAny() ? `<a class="nav${on === 'export' ? ' on' : ''}" href="#/export">${ico('download', 20)}Export data</a>` : ''}
     ${canA('masters') ? `<a class="nav${on === 'masters' ? ' on' : ''}" href="#/masters">${ico('shield', 20)}Masters</a>` : ''}
     <a class="nav${on === 'account' ? ' on' : ''}" href="#/account">${ico('user', 20)}My account</a>
+    ${navs.filter((n) => n[0] === 'settings').map((n) => `<a class="nav${on === n[0] ? ' on' : ''}" href="#/${n[0]}">${ico(n[2], 20)}${n[1]}</a>`).join('')}
     <button type="button" class="nav" data-act="logout" style="border:0;background:none;width:100%;text-align:left;font:inherit">${ico('close', 20)}Sign out</button>
   </aside>
   <div class="main">
@@ -479,12 +496,13 @@ const DOC_CATS = {
   deal: ['Token receipt', 'Agreement to sell', 'Sale deed', 'Rent agreement', 'Registration receipt', 'Loan sanction letter', 'NOC (society / builder)', 'Society NOC', 'KYC — buyer', 'KYC — owner', 'KYC — tenant', 'KYC — landlord', 'Security deposit receipt', 'Police verification', 'Property tax receipt', 'Payment proof', 'Legal / title opinion', 'Other'],
   brok: ['Invoice', 'Payment proof / receipt', 'Referral agreement', 'Other'],
   visit: ['Site photos', 'Visit notes', 'Feedback form', 'Other'],
-  req: ['Attachment', 'Reference listing', 'Other']
+  req: ['Attachment', 'Reference listing', 'Other'],
+  task: ['Attachment', 'Photo', 'Voice note', 'Other']
 };
 // Privacy hints shown above each documents panel.
-const DOC_NOTE = { prop: 'Owner ID and title papers stay private. Only files ticked “Shareable” can go out to prospects.', proj: 'Tick “Shareable” for files you are happy to send with the project.', pros: 'KYC is private — visible only to you and admins.', lead: 'Private to you.', deal: 'Visible on the deal. Tick “Share with parties” for files the other side may see.', brok: 'Invoices and payment proofs for this deal.', visit: 'Photos and notes from the visit.', req: 'Reference material for this requirement.' };
+const DOC_NOTE = { prop: 'Owner ID and title papers stay private. Only files ticked “Shareable” can go out to prospects.', proj: 'Tick “Shareable” for files you are happy to send with the project.', pros: 'KYC is private — visible only to you and admins.', lead: 'Private to you.', deal: 'Visible on the deal. Tick “Share with parties” for files the other side may see.', brok: 'Invoices and payment proofs for this deal.', visit: 'Photos and notes from the visit.', req: 'Reference material for this requirement.', task: 'Photos, papers and voice notes for this task. Up to 10 MB each.' };
 // Display name of each document scope type.
-const TYPE_LABEL = { prop: 'Property', proj: 'Project', pros: 'Prospect', lead: 'Lead', deal: 'Deal', brok: 'Brokerage', visit: 'Visit', req: 'Requirement' };
+const TYPE_LABEL = { prop: 'Property', proj: 'Project', pros: 'Prospect', lead: 'Lead', deal: 'Deal', brok: 'Brokerage', visit: 'Visit', req: 'Requirement', task: 'Task' };
 // 'prop:RS001' -> 'prop'.
 const scopeType = (s) => s.split(':')[0];
 // 'prop:RS001' -> 'RS001'.
@@ -509,6 +527,8 @@ const phTile = (x, i, w, W, H) => { const f = filesOf((w === 'project' ? 'proj:'
 const fmtSize = (b) => (b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
 // Allowed upload file extensions.
 const okType = /\.(pdf|jpe?g|jfif|jpe|png|webp|heic|heif|gif|bmp|avif|tiff?|docx?|xlsx?|csv|txt)$/i;
+// Voice notes (tasks only).
+const okAudio = /\.(webm|ogg|oga|mp3|m4a|aac|wav)$/i;
 // Is this document an image (so a thumbnail can be shown)?
 const isImg = (f) => /^image\//.test(f.type || '') || /\.(jpe?g|jfif|jpe|png|webp|heic|heif|gif|bmp|avif|tiff?)$/i.test(f.name);
 // Photos of a property/project: cover = the first one that has a picture to show.
@@ -523,6 +543,8 @@ const coverBox = (scope, h, w, empty, mini?) => {
     if (c.hasBlob) { if (!coverLoading.has(c.id)) { coverLoading.add(c.id); try { ADAPTER.openUrl(c, () => render()); } catch (e) { } } }
     else c = ps.find(has);
   }
+  // no photo of its own: the default photo from Settings
+  if (!c || (!has(c) && !c.hasBlob)) { c = photosOf('org:default').slice(-1)[0]; if (c && !has(c) && c.hasBlob && !coverLoading.has(c.id)) { coverLoading.add(c.id); try { ADAPTER.openUrl(c, () => render()); } catch (e) { } } }
   if (!c || !has(c)) return `<div class="noimg${mini ? ' mini' : ''}" style="${sz}">${ico('img', mini ? 16 : 28)}<span>${c && c.hasBlob ? (mini ? '…' : 'Loading photo…') : 'No image'}</span></div>`;
   return `<div class="noimg has${mini ? ' mini' : ''}" style="${sz}"><img src="${c.thumb || c.url}" alt="Cover photo" onerror="this.parentNode.classList.remove('has');this.outerHTML='<span>No image</span>'" style="width:100%;height:100%;object-fit:cover">${n > 1 && !mini ? `<span class="badge" style="position:absolute;right:8px;bottom:8px">${n} photos</span>` : ''}</div>`;
 };
@@ -577,6 +599,7 @@ function recInfo(scope) {
   if (t === 'deal') { const d = S.deals.find((x) => x.id === id); return d ? { label: id + ' · ' + prosById(d.cid).name, href: '#/deals/' + id } : null; }
   if (t === 'brok') { const d = S.deals.find((x) => x.id === id); return d ? { label: id + ' · brokerage', href: '#/brokerage/' + id } : null; }
   if (t === 'visit') { const v = S.visits.find((x) => x.id === id); return v ? { label: id + ' · ' + prosById(v.cid).name, href: '#/visits/' + id } : null; }
+  if (t === 'task') { const k = S.ops.tasks.find((x) => x.id === id); return k ? { label: k.title, href: '#/tasks/' + id } : null; }
   if (t === 'req') { const r = S.reqs.find((x) => x.id === id); return r ? { label: id + ' · ' + prosById(r.cid).name, href: '#/requirements/' + id } : null; }
   return null;
 }
@@ -589,10 +612,10 @@ function addFiles(scope, list, cat, el) {
   const arr = filesOf(scope); const t = scopeType(scope); let ok = 0; const bad = [];
   (Array.from(list || []) as File[]).forEach((f) => {
     if (f.size > 10 * 1048576) { bad.push(f.name + ' is over 10 MB'); return; }
-    if (!okType.test(f.name)) { bad.push(f.name + ' — file type not supported'); return; }
+    if (!okType.test(f.name) && !(t === 'task' && okAudio.test(f.name))) { bad.push(f.name + ' — file type not supported'); return; }
     if (arr.some((x) => x.name === f.name && x.size === f.size)) { bad.push(f.name + ' is already uploaded'); return; }
     const c = cat || 'Other';
-    const rec = { id: 'f' + Date.now() + Math.random().toString(36).slice(2, 6), name: f.name, size: f.size, type: f.type || '', cat: c, st: 'Uploaded', share: defaultShare(t, c), valid: '', by: 'Anil Sharma', at: iso(today), thumb: null, url: null, sample: false };
+    const rec = { id: 'f' + Date.now() + Math.random().toString(36).slice(2, 6), name: f.name, size: f.size, type: f.type || '', cat: c, st: 'Uploaded', share: defaultShare(t, c), valid: '', by: ME().name, at: iso(today), thumb: null, url: null, sample: false };
     try { if (typeof URL !== 'undefined' && URL.createObjectURL) rec.url = URL.createObjectURL(f); } catch (e) { }
     arr.push(rec); ok++; try { ADAPTER.upload(rec, f, scope); } catch (e) { }
     if (isImg(rec) && f.size < 3 * 1048576 && typeof FileReader !== 'undefined') { const r = new FileReader(); r.onload = () => { rec.thumb = r.result; render(); }; r.readAsDataURL(f); }
@@ -647,8 +670,8 @@ function docSimple(scope) {
   const t = scopeType(scope); const cats = DOC_CATS[t] || ['Other']; const key = 'd.docCat.' + scope; let cur = get(S, key); if (!cats.includes(cur)) { cur = cats[0]; setp(S, key, cur); }
   const fs = filesOf(scope); const req = requiredDocs(scope); const miss = req.filter((c) => !haveDoc(scope, c));
   const rows = fs.map((f, i) => ({ f, i })).reverse();
-  const list = rows.map(({ f, i }) => `<div class="li" style="padding:10px 4px;min-height:56px"><button type="button" class="docthumb" data-act="docPreview" data-scope="${scope}" data-i="${i}" aria-label="Preview ${esc(f.name)}">${f.thumb || (isImg(f) && f.url) ? `<img src="${f.thumb || f.url}" alt="" onerror="this.style.display='none'" style="width:100%;height:100%;object-fit:cover">` : fileIcon(f)}</button><div class="grow" style="min-width:150px"><b style="font-size:14px;word-break:break-word">${esc(f.name)}</b><div class="sub" style="font-size:12px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">${badge(f.cat)}<span>${fmtSize(f.size)} · ${esc(dayLbl(parseISO(f.at)))}</span>${EXPIRY_CATS.includes(f.cat) ? `<label style="display:inline-flex;align-items:center;gap:6px">Valid till<span class="inp" style="height:30px;width:140px"><input type="date" data-f="files.${scope}.${i}.valid" data-render="1" value="${esc(f.valid)}" style="padding:0 6px;font-size:12px"></span></label>${expiryBadge(f.valid)}` : ''}</div></div>${docStatusBadge(f.st)}${canShare(t) ? chk(f.share, shareLabel(t), `data-act="docShareTog" data-scope="${scope}" data-i="${i}"`) : ''}${f.st !== 'Verified' ? btn('Verify', { k: 'sec sm', a: `data-act="docVerify" data-scope="${scope}" data-i="${i}"` }) : ''}<button type="button" class="btn sec sm" data-act="docDel" data-scope="${scope}" data-i="${i}" aria-label="Remove ${esc(f.name)}">Remove</button></div>`).join('');
-  return `<div style="display:flex;flex-direction:column;gap:8px" data-drop="${scope}"><div class="head docrow"><h2>Documents (${fs.length})</h2><div class="grow"></div>${fld('', key, { opts: cats, rer: 1, aria: 'Document type', style: 'width:170px;flex:none' })}<label class="btn sec sm" style="cursor:pointer">${ico('upload', 16)}Upload<input type="file" multiple hidden data-upload="${scope}" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx,.xls,.xlsx,.csv,.txt"></label></div><div class="sub" style="font-size:12px;margin-top:-4px">${DOC_NOTE[t]}</div>
+  const list = rows.map(({ f, i }) => `<div class="li" style="padding:10px 4px;min-height:56px"><button type="button" class="docthumb" data-act="docPreview" data-scope="${scope}" data-i="${i}" aria-label="Preview ${esc(f.name)}">${f.thumb || (isImg(f) && f.url) ? `<img src="${f.thumb || f.url}" alt="" onerror="this.style.display='none'" style="width:100%;height:100%;object-fit:cover">` : fileIcon(f)}</button><div class="grow" style="min-width:150px"><b style="font-size:14px;word-break:break-word">${esc(f.name)}</b><div class="sub" style="font-size:12px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">${badge(f.cat)}<span>${fmtSize(f.size)} · ${esc(dayLbl(parseISO(f.at)))}</span>${EXPIRY_CATS.includes(f.cat) ? `<label style="display:inline-flex;align-items:center;gap:6px">Valid till<span class="inp" style="height:30px;width:140px"><input type="date" data-f="files.${scope}.${i}.valid" data-render="1" value="${esc(f.valid)}" style="padding:0 6px;font-size:12px"></span></label>${expiryBadge(f.valid)}` : ''}</div></div>${t === 'task' ? '' : docStatusBadge(f.st)}${canShare(t) ? chk(f.share, shareLabel(t), `data-act="docShareTog" data-scope="${scope}" data-i="${i}"`) : ''}${f.st !== 'Verified' && t !== 'task' ? btn('Verify', { k: 'sec sm', a: `data-act="docVerify" data-scope="${scope}" data-i="${i}"` }) : ''}<button type="button" class="btn sec sm" data-act="docDel" data-scope="${scope}" data-i="${i}" aria-label="Remove ${esc(f.name)}">Remove</button></div>`).join('');
+  return `<div style="display:flex;flex-direction:column;gap:8px" data-drop="${scope}"><div class="head docrow"><h2>${t === 'task' ? 'Files and voice notes' : 'Documents'} (${fs.length})</h2><div class="grow"></div>${t === 'task' && VOICE ? VOICE.button(scope) : ''}${fld('', key, { opts: cats, rer: 1, aria: 'Document type', style: 'width:170px;flex:none' })}<label class="btn sec sm" style="cursor:pointer">${ico('upload', 16)}Upload<input type="file" multiple hidden data-upload="${scope}" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx,.xls,.xlsx,.csv,.txt${t === 'task' ? ',audio/*' : ''}"></label></div><div class="sub" style="font-size:12px;margin-top:-4px">${DOC_NOTE[t]}</div>
   ${miss.length ? `<div class="chips" style="gap:6px;align-items:center"><span class="sub" style="font-size:12px">Still needed:</span>${miss.map((c) => `<button type="button" class="badge warn" style="cursor:pointer" data-act="setf" data-p="${key}" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : req.length ? `<div class="note ok">${ico('check', 18)}<div>All the usual papers for this record are on file.</div></div>` : ''}
   ${fs.length ? `<div class="list" style="border:1px solid var(--line);border-radius:10px;padding:0 10px">${list}</div>` : '<div class="sub" style="font-size:12px">No documents yet. Drop files here or use Upload.</div>'}</div>`;
 }
@@ -680,17 +703,17 @@ const newProject = () => ({ name: '', dev: '', type: 'Residential Complex', rera
 // Blank property draft for the add-property form.
 const newProperty = () => ({ purpose: 'sale', cat: 'Residential', sub: 'Flat / Apartment', projectId: null, src: { owner: true, broker: false, portal: false }, owner: { name: '', mobile: '', waSame: true, wa: '', email: '' }, broker: { name: '', company: '', phone: '', waSame: true, wa: '', email: '', groups: [], gNew: '' }, portal: { name: '99acres', pid: '', url: '', by: '' }, ref: '', addr: { tower: '', street: '', landmark: '', pin: '', city: 'Kolkata', state: 'West Bengal', flat: '' }, place: null, bhk: 3, baths: '2', carpet: '', sbu: '', extras: { balcony: false, utility: false, terrace: false, helper: false }, extraArea: '', buRatio: '', sbuRatio: '', facing: 'East', openSides: [], overlook: [], features: [], fNew: '', furn: 'Semi-furnished', cYear: '', cMonth: '', floor: '', totalFloors: '', price: '', quoted: '', maint: '', parkCost: '', brokerage: '', rent: '', deposit: '', charges: [], pstatus: 'Ready for Possession', cm: '', cy: '', pcount: 1, ptype: 'Covered', photoList: [], olNew: '', washrooms: '', seats: '', frontage: '', ceilHt: '', docks: '', powerKva: '', plotL: '', plotW: '', road: '', wall: 'Yes', corner: false, landUse: 'Residential', plotArea: '', balconies: '', lift: 'Yes', availFrom: '', tenants: [], lockin: '', negotiable: false, tenure: 'Freehold', gstOn: false, web: {} });
 // Blank prospect draft.
-const newProspect = () => ({ name: '', phone: '', waSame: true, wa: '', alt: '', email: '', type: 'Buyer', city: 'Kolkata', source: '99acres', lang: 'English', nri: false, contact: 'Call', assigned: 'Anil Sharma', notes: '', link: '', country: '', tz: 'GMT+4 · Gulf', bestTime: '', refBy: '', enqId: '' });
+const newProspect = () => ({ name: '', phone: '', waSame: true, wa: '', alt: '', email: '', type: 'Buyer', city: 'Kolkata', source: '99acres', lang: 'English', nri: false, contact: 'Call', assigned: ME().name, notes: '', link: '', country: '', tz: 'GMT+4 · Gulf', bestTime: '', refBy: '', enqId: '' });
 // Blank lead draft.
 const newLead = () => ({ name: '', phone: '', waSame: true, wa: '', source: 'Direct Reference', portal: '99acres', intent: 'buy', ptype: 'Apartment / Flat', bhk: 3, csub: 'Office', refBy: '', want: '', locality: '', bmin: '', bmax: '', assigned: 'Anil Sharma', notes: '', link: '' });
 // Blank requirement draft.
-const newReq = () => ({ cid: 'c1', purpose: 'sale', type: 'Apartment / Flat', csub: 'Office', locs: ['Salt Lake'], min: '', max: '', bhk: 3, areaType: 'Super built-up', amin: '', amax: '', parking: 'Not needed', lift: 'Yes', floor: 'Any', timeline: 'Immediate', fin: 'Cash', possession: 'Any', furn: 'Any', tenant: 'Any', lease: 'Any', pface: 'Any', road: '', wall: 'Any', use: '', pri: 'Normal', src: 'Direct', by: '', notes: '', locNew: '' });
+const newReq = () => ({ cid: (S.prospects[0] || {}).id || '', purpose: 'sale', type: 'Apartment / Flat', csub: 'Office', locs: ['Salt Lake'], min: '', max: '', bhk: 3, areaType: 'Super built-up', amin: '', amax: '', parking: 'Not needed', lift: 'Yes', floor: 'Any', timeline: 'Immediate', fin: 'Cash', possession: 'Any', furn: 'Any', tenant: 'Any', lease: 'Any', pface: 'Any', road: '', wall: 'Any', use: '', pri: 'Normal', src: 'Direct', by: '', notes: '', locNew: '' });
 // Blank deal draft.
-const newDeal = () => ({ cid: 'c1', prop: 'RS001', kind: 'sale', ask: '', bid: '', close: '', opened: iso(today), expected: iso(addDays(today, 30)), leaseStart: iso(addDays(today, 7)), tenure: 11, leaseEnd: leaseEndOf(iso(addDays(today, 7)), 11), depMonths: 2, bType: '%', bBuyer: '1', bOwner: '1', openedBy: (S.team.find((t) => t.name === S.me) || S.team[0]).name, closedBy: (S.team.find((t) => t.name === S.me) || S.team[0]).name, notes: '' });
+const newDeal = () => ({ cid: (S.prospects[0] || {}).id || '', prop: '', kind: 'sale', ask: '', bid: '', close: '', opened: iso(today), expected: iso(addDays(today, 30)), leaseStart: iso(addDays(today, 7)), tenure: 11, leaseEnd: leaseEndOf(iso(addDays(today, 7)), 11), depMonths: 2, bType: '%', bBuyer: '1', bOwner: '1', openedBy: (S.team.find((t) => t.name === S.me) || S.team[0]).name, closedBy: (S.team.find((t) => t.name === S.me) || S.team[0]).name, notes: '' });
 // Blank follow-up draft.
 const newFu = () => ({ who: 'Priya Nair', kind: 'Call', when: 'today', p: 'sale', pri: 'Normal', note: '' });
 // Blank visit draft.
-const newVisit = () => ({ cid: 'c1', props: ['RS001'], date: iso(addDays(today, 1)), time: '10:30', remind: 'WhatsApp', pin: true });
+const newVisit = () => ({ cid: (S.prospects[0] || {}).id || '', props: [], date: iso(addDays(today, 1)), time: '10:30', remind: 'WhatsApp', pin: true });
 Object.assign(S.d, { project: newProject(), property: newProperty(), prospect: newProspect(), lead: newLead(), req: newReq(), deal: newDeal(), fu: newFu(), visit: newVisit(), note: '', pay: { amt: '', mode: 'UPI', from: 'buyer' }, lost: { reason: 'Price gap', note: '', ret: true, react: true }, sold: { price: '', date: '' }, outcome: { v: 'Interested', why: ['Loved location'], note: '' }, resched: { date: iso(addDays(today, 2)), time: '15:00' }, invite: { phone: '', role: 'Agent' }, task: { t: '', due: '' }, offer: { by: 'buyer', amt: '', terms: '' }, doc: '', ded: { name: '', amt: '' }, split: { name: '', pct: '' }, waive: { reason: '' }, party: { role: 'Lawyer', name: '', phone: '' } });
 
 /* ------------------------------------------------------------ auth */
@@ -700,7 +723,7 @@ Object.assign(S.d, { project: newProject(), property: newProperty(), prospect: n
 // Build the 'Needs your attention' list (overdue follow-ups, stale deals, expiring leases, pending approvals...).
 function attentionItems() {
   const it = [];
-  const od = S.fus.filter((f) => !f.done && f.due === 'overdue').length; if (od) it.push([od + ' overdue follow-up' + (od > 1 ? 's' : ''), 'err', '#/followups']);
+  const od = S.fus.filter((f) => !f.done && fuDue(f) === 'overdue').length; if (od) it.push([od + ' overdue follow-up' + (od > 1 ? 's' : ''), 'err', '#/followups']);
   const st = S.deals.filter(isStale).length; if (st) it.push([st + ' stale deal' + (st > 1 ? 's' : '') + ' — no update in 7+ days', 'warn', '#/deals']);
   const bo = S.brok.filter((b) => brokState(b).st === 'Overdue').length; if (bo) it.push([bo + ' brokerage payment' + (bo > 1 ? 's' : '') + ' overdue', 'err', '#/brokerage']);
   const ex = Object.keys(S.files).flatMap((k) => S.files[k].filter((f) => f.valid && daysBetween(iso(today), f.valid) <= 30).map((f) => [k, f])); if (ex.length) { const k = ex[0][0]; const t = scopeType(k); it.push([ex.length + ' document' + (ex.length > 1 ? 's' : '') + ' expiring within 30 days', 'warn', (recInfo(k) || {}).href || '#/dashboard']); }
@@ -713,16 +736,16 @@ function attentionItems() {
 }
 // Dashboard screen: KPI tiles, attention list, today's visits and follow-ups, pipeline.
 function dashboardView() {
-  const due = S.fus.filter((f) => !f.done && (f.due === 'overdue' || f.due === 'today'));
+  const due = S.fus.filter((f) => !f.done && fuDue(f) !== 'upcoming');
   const vt = S.visits.filter((v) => v.date === iso(today) && v.status !== 'Cancelled').sort((a, b) => a.time.localeCompare(b.time));
   const nl = S.leads.filter((l) => l.stage === 'Lead').length;
   const nm = S.reqs.filter((r) => r.status === 'Active').reduce((a, r) => a + matchesFor(r).length, 0);
   const stages = ['Lead', 'Qualified', 'Not qualified', 'Converted'];
   const mx = Math.max(...stages.map((s) => S.leads.filter((l) => l.stage === s).length), 1);
-  const top = matchesFor(S.reqs[0]).slice(0, 3);
+  const top = S.reqs[0] ? matchesFor(S.reqs[0]).slice(0, 3) : [];
   return page('Good morning, ' + ME().name.split(' ')[0], dayLbl(today) + ' · ' + (due.length + vt.length) + ' things need you today', btn('Add follow-up', { a: 'data-act="openModal" data-m="fu"', k: 'ghost', i: 'plus' }),
-    `<div class="row">${[['Follow-ups due', due.length, S.fus.filter((f) => !f.done && f.due === 'overdue').length + ' overdue', '#/followups'], ['Visits today', vt.length, (vt.length ? 'Next at ' + fmt12(vt[0].time) : 'None today'), '#/visits'], ['New leads', nl, 'Not yet contacted', '#/leads'], ['New matches', nm, 'Across active requirements', '#/matches']].map((x) => `<a class="stat" href="${x[3]}"><span class="sub">${x[0]}</span><b>${x[1]}</b><span class="sub" style="font-size:12px">${x[2]}</span></a>`).join('')}</div>
-    <div class="grid2"><div class="stack">${card(`<div class="head"><h2>Today’s schedule</h2><div class="grow"></div><a href="#/followups" style="color:var(--p);font-weight:600;font-size:14px">See all</a></div><div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${due.map((f) => `<div class="li"><div class="av">${initials(f.who)}</div><div class="grow"><b>${esc(f.who)}</b><div class="sub">${esc(f.note)}</div></div>${badge(f.kind)}<span class="sub">${esc(f.when)}</span>${btn('Done', { k: 'ghost sm', a: `data-act="fuDone" data-id="${f.id}"` })}</div>`).join('') || `<div class="li sub">All clear for today.</div>`}</div>`)}
+    `<div class="row">${[['Follow-ups due', due.length, S.fus.filter((f) => !f.done && fuDue(f) === 'overdue').length + ' overdue', '#/followups'], ['Visits today', vt.length, (vt.length ? 'Next at ' + fmt12(vt[0].time) : 'None today'), '#/visits'], ['New leads', nl, 'Not yet contacted', '#/leads'], ['New matches', nm, 'Across active requirements', '#/matches']].map((x) => `<a class="stat" href="${x[3]}"><span class="sub">${x[0]}</span><b>${x[1]}</b><span class="sub" style="font-size:12px">${x[2]}</span></a>`).join('')}</div>
+    <div class="grid2"><div class="stack">${card(`<div class="head"><h2>Today’s schedule</h2><div class="grow"></div><a href="#/followups" style="color:var(--p);font-weight:600;font-size:14px">See all</a></div><div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${due.map((f) => `<div class="li"><div class="av">${initials(f.who)}</div><div class="grow"><b>${esc(f.who)}</b><div class="sub">${esc(f.note)}</div></div>${badge(f.kind)}<span class="sub">${esc(fuLabel(f))}</span>${btn('Done', { k: 'ghost sm', a: `data-act="fuDone" data-id="${f.id}"` })}</div>`).join('') || `<div class="li sub">All clear for today.</div>`}</div>`)}
     ${card(`<div class="head"><h2>Smart matches</h2><div class="grow"></div><a href="#/matches" style="color:var(--p);font-weight:600;font-size:14px">All matches</a></div><div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${top.map((m) => `<a class="li" href="#/properties/${m.p.id}"><div class="grow"><b>${propLabel(m.p)}</b><div class="sub">${esc(m.p.loc)} · ${fmtPrice(m.p)}</div></div>${badge(m.score + '%', 'ok')}</a>`).join('')}</div>`)}</div>
     <div class="stack">${card(`<h2>Lead pipeline</h2>${stages.map((s) => { const n = S.leads.filter((l) => l.stage === s).length; return `<a href="#/leads" data-act="filt" data-k="leads" data-v="${s}" style="display:flex;align-items:center;gap:10px"><span style="width:110px;font-size:13px">${lstLabel(s)}</span><span style="flex:1;height:10px;background:var(--line2);border-radius:5px;overflow:hidden"><span style="display:block;height:100%;width:${(n / mx) * 100}%;background:var(--p)"></span></span><b style="min-width:34px;text-align:right">(${n})</b></a>`; }).join('')}`)}
     ${(() => { const al = S.alerts.filter((a) => !a.seen); return al.length && S.org.notif.match ? card(`<div class="head"><h2>Match alerts</h2><div class="grow"></div><button type="button" class="btn ghost sm" data-act="alertsClear">Mark all seen</button></div><div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${al.slice(0, 5).map((a) => { const p = propById(a.prop); return `<div class="li" style="align-items:flex-start"><div class="grow"><a href="#/properties/${a.prop}" style="font-weight:600">${p ? esc(propLabel(p)) : esc(a.prop)}</a> fits <b>${esc(a.who)}</b> <span class="sub">(${a.kind.toLowerCase()})</span><div class="chips" style="margin-top:4px">${a.why.map((w) => `<span class="badge ${w[2] ? 'ok' : 'err'}">${w[2] ? '✓' : '✗'} ${w[0]}</span>`).join('')}</div></div>${badge(a.score + '%', 'ok')}</div>`; }).join('')}</div>`) : ''; })()}
@@ -800,7 +823,7 @@ function aiCard(d) {
   const ks = Object.keys(a.data);
   // Format one extracted field for display (amenities are shown by their labels).
   const show = (k, v) => (k === 'amenities' ? v.map((id) => (S.amen.find((x) => x.id === id) || {}).label).filter(Boolean).join(', ') : k === 'layouts' ? v.length + ' layouts (' + v.map((l) => l.cfg + ' ' + l.area).join(', ') + ')' : k === 'addr' ? Object.values(v).filter(Boolean).join(', ') : k === 'web' ? Object.keys(v).map((x) => ({ description: 'description', summary: 'summary', floors: 'floors', priceNote: 'price note', nearby: 'nearby places' }[x] || x)).join(', ') : Array.isArray(v) ? v.join(', ') : k === 'status' ? (v === 'ready' ? 'Ready for operation' : 'Under construction') : v);
-  return `<div class="card" style="background:var(--bg);gap:8px"><div class="head"><b>Preview — suggested from the brochure</b><div class="grow"></div>${badge('Review before applying', 'warn')}</div><div class="sub" style="font-size:12px">Untick anything that looks wrong. Nothing changes in the form until you apply.${a.model ? ' Read by ' + esc(a.model) + '. Check numbers, especially areas and prices, against the brochure.' : ''}</div>${(a.warnings || []).map((w) => `<div class="sub" style="font-size:12px;color:var(--warn)">! ${esc(w)}</div>`).join('')}
+  return `<div class="card" style="background:var(--bg);gap:8px"><div class="head"><b>Preview — suggested from the brochure</b><div class="grow"></div>${badge('Review before applying', 'warn')}</div><div class="sub" style="font-size:12px">Untick anything that looks wrong. Nothing changes in the form until you apply. <b>AI can make mistakes.</b>${a.model ? ' Read by ' + esc(a.model) + '. Check numbers, especially areas and prices, against the brochure.' : ''}</div>${(a.warnings || []).map((w) => `<div class="sub" style="font-size:12px;color:var(--warn)">! ${esc(w)}</div>`).join('')}
   ${ks.map((k) => chk(a.pick[k] !== false, `<b>${AI_LABEL[k] || k}</b> · ${esc(show(k, a.data[k]))}`, `data-act="aiPick" data-k="${k}"`)).join('')}<div class="chips">${btn('Apply selected', { a: 'data-act="aiApply"' })}${btn('Discard', { k: 'sec', a: 'data-act="aiDiscard"' })}</div></div>`;
 }
 // Floor-plan/layout list editor of a project.
@@ -891,7 +914,7 @@ function projectDetail(id) {
   const lay = (p.layouts || []).length ? `<div class="scroll-x"><table class="tbl"><thead><tr><th>Configuration</th><th>Layout</th><th>Area</th><th>Baths</th><th>Units</th></tr></thead><tbody>${p.layouts.map((l) => `<tr><td><b>${esc(l.cfg)}</b></td><td>${esc(l.name)}</td><td>${esc(l.area)} sq ft</td><td>${esc(l.baths || '—')}</td><td>${esc(l.units || '—')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="sub">No layouts added yet.</div>';
   const chg = personaShowsCharges() && (p.charges || []).length ? card(`<h2>Charges per sq ft</h2><div class="row" style="align-items:flex-end">${fld('For a unit of', 'tab.pchArea', { suf: 'sq ft', rer: 1, style: 'max-width:200px' })}</div>${kv(p.charges.map((x) => [esc(x.name) + ' <span class="sub">· ₹' + esc(x.rate) + '/sq ft' + (x.from ? ' from ' + esc(dateTxt(x.from)) : '') + '</span>', inr(chargeAmt(x, area)) + (chargeLive(x) ? '' : ' <span class="badge">Upcoming</span>')]))}`) : '';
   return page(esc(p.name), esc(p.place ? p.place.sub : 'No location set'), btn('Edit project', { k: 'sec', i: 'edit', a: `data-act="editProject" data-id="${p.id}"` }) + btn('Add property', { i: 'plus', a: `data-act="newProperty" data-pid="${p.id}"` }),
-    `<div class="grid2"><div class="stack">${card(`<div style="display:flex;gap:16px;flex-wrap:wrap">${coverBox('proj:' + p.id, 170, 260, 'No photos yet')}<div style="display:flex;flex-direction:column;gap:8px;justify-content:center"><div class="chips">${projStatus(p.status)}${p.size ? badge(p.size + (p.sizeUnit ? ' ' + p.sizeUnit : '')) : ''}${badge('Sale ' + c.sale)}${badge('Rent/Lease ' + c.rent, 'blue')}${projCompl(p) ? badge('Expected ' + projCompl(p)) : ''}</div></div></div>`)}
+    `<div class="grid2"><div class="stack">${card(`<div style="display:flex;gap:16px;flex-wrap:wrap">${PHOTOS?.slider('proj:' + p.id, 'width:100%;height:260px') || coverBox('proj:' + p.id, 170, 260, 'No photos yet')}<div style="display:flex;flex-direction:column;gap:8px;justify-content:center"><div class="chips">${projStatus(p.status)}${p.size ? badge(p.size + (p.sizeUnit ? ' ' + p.sizeUnit : '')) : ''}${badge('Sale ' + c.sale)}${badge('Rent/Lease ' + c.rent, 'blue')}${projCompl(p) ? badge('Expected ' + projCompl(p)) : ''}</div></div></div>`)}
     ${card(`<h2>Overview</h2>${overview}`)}${card(`<h2>Layouts &amp; configurations</h2>${lay}`)}${chg}
     ${card(docPanel('proj:' + p.id, { title: 'Project documents' }))}
     ${card(`<div class="head"><h2>Properties in this project</h2></div>${tabsBar('projUnits', [['all', 'All (' + S.props.filter((u) => u.projectId === p.id).length + ')'], ['sale', 'Sale (' + c.sale + ')'], ['rent', 'Rent/Lease (' + c.rent + ')']], tab)}<div style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${ut}</div>`)}</div>
@@ -1107,7 +1130,7 @@ function propertyDetail(id) {
     `<div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)"><div class="li"><div class="grow"><b>Listed</b><div class="sub">Added by ${esc(ME().name)}</div></div><span class="sub">${esc(dateTxt(p.created))}</span></div>${S.visits.filter((v) => v.prop === p.id).map((v) => `<a class="li" href="#/visits/${v.id}"><div class="grow"><b>Visit ${v.id}</b><div class="sub">${esc(prosById(v.cid).name)} · ${esc(v.when)}</div></div>${statusBadge(v.status)}</a>`).join('')}</div>`;
   const phs = f && f.photoList.length ? f.photoList.length + ' photo' + (f.photoList.length === 1 ? '' : 's') : 'Cover photo';
   return page(esc(p.title) + ` <span class="mono sub" style="font-size:14px">${p.id}</span>`, esc(p.loc) + ' · ' + fmtPrice(p), (canW('properties') ? btn('Share', { k: 'ghost', a: `data-act="openModal" data-m="share" data-ids="${p.id}"` }) + btn('Schedule visit', { k: 'ghost', a: `data-act="openModal" data-m="visit" data-ids="${p.id}"` }) + btn('Edit', { i: 'edit', a: `data-act="editProperty" data-id="${p.id}"` }) : ''),
-    `<div class="grid2"><div class="card">${tabsBar('propTab', [['overview', 'Overview'], ['matches', 'Matches (' + ms.length + ')'], ['activity', 'Activity']], tab)}${body}</div><div class="stack">${webPanel('property', p.id, canW('properties'), p.status, !!p.projectId)}${card(`<h2>Photos</h2>${coverBox('prop:' + p.id, 170, 0, 'Cover photo')}`)}${card(`<h2>Location</h2>${ph(150, 'Map preview')}${btn('Open in Maps', { k: 'sec', a: 'data-act="toast" data-t="Opens Google Maps in the live product"' })}`)}</div></div>${OPS ? OPS.propCards(p) : ''}${card(docPanel('prop:' + p.id))}`);
+    `<div class="grid2"><div class="card">${tabsBar('propTab', [['overview', 'Overview'], ['matches', 'Matches (' + ms.length + ')'], ['activity', 'Activity']], tab)}${body}</div><div class="stack">${webPanel('property', p.id, canW('properties'), p.status, !!p.projectId)}${card(`<h2>Photos</h2>${PHOTOS?.slider('prop:' + p.id, 'height:240px') || coverBox('prop:' + p.id, 170, 0, 'Cover photo')}`)}${card(`<h2>Location</h2>${ph(150, 'Map preview')}${btn('Open in Maps', { k: 'sec', a: 'data-act="toast" data-t="Opens Google Maps in the live product"' })}`)}</div></div>${OPS ? OPS.propCards(p) : ''}${card(docPanel('prop:' + p.id))}`);
 }
 // Properties list screen with filters, import/export buttons.
 function propertiesView() {
@@ -1118,7 +1141,7 @@ function propertiesView() {
   const pv = (p) => (p.purpose === 'sale' ? p.priceL : p.rentK) || 0;
   rows = rows.slice(); if (so === 'newest') rows.reverse(); else if (so === 'price_asc') rows.sort((a, b) => pv(a) - pv(b)); else if (so === 'price_desc') rows.sort((a, b) => pv(b) - pv(a)); else if (so === 'area') rows.sort((a, b) => b.area - a.area);
   const nd = S.props.filter((p) => p.status === 'Draft').length;
-  const tbl = rows.length ? `<div class="scroll-x"><table class="tbl"><thead><tr><th>Property</th><th>Locality</th><th>Specs</th><th>Price / rent</th><th>Status</th><th class="hide-lg">Source</th>${rowActsTh()}</tr></thead><tbody>${rows.map((p) => { const cm = propComplMonths(p); return `<tr class="lnk" data-href="#/properties/${p.id}"><td><span class="mono sub" style="font-size:11px">${p.id}</span><div><b>${esc(p.title)}</b> ${badge(PURPOSE[p.purpose], p.purpose === 'rent' ? 'blue' : '')}</div><div class="sub" style="font-size:12px">${p.projectId ? esc(projById(p.projectId).name) : esc(p.unit)}${cm ? ' · completes in ~' + cm + ' mo' : ''}</div></td><td>${esc(p.loc)}</td><td class="sub">${p.bhk ? p.bhk + ' BHK · ' : ''}${p.area} sq ft · ${esc(p.furn)}</td><td><b>${fmtPrice(p)}</b></td><td>${statusBadge(p.status)}${OPS ? OPS.propFlag(p.id) : ''}</td><td class="hide-lg">${esc(p.source)}</td>${rowActsTd('property', p.id)}</tr>`; }).join('')}</tbody></table></div>` : empty('No properties match', 'Try clearing a filter, or add a new property.', btn('Add property', { a: 'data-act="newProperty"', i: 'plus' }));
+  const tbl = rows.length ? `<div class="scroll-x"><table class="tbl"><thead><tr><th>Property</th><th>Locality</th><th>Specs</th><th>Price / rent</th><th>Status</th>${rowActsTh()}</tr></thead><tbody>${rows.map((p) => `<tr class="lnk" data-href="#/properties/${p.id}"><td><span class="mono sub" style="font-size:11px">${p.id}</span><div><b>${esc(p.title)}</b> ${badge(PURPOSE[p.purpose], p.purpose === 'rent' ? 'blue' : '')}</div></td><td>${esc(p.loc)}</td><td class="sub">${p.bhk ? p.bhk + ' BHK · ' : ''}${p.area} sq ft · ${esc(p.furn)}</td><td><b>${fmtPrice(p)}</b></td><td>${statusBadge(p.status)}${OPS ? OPS.propFlag(p.id) : ''}</td>${rowActsTd('property', p.id)}</tr>`).join('')}</tbody></table></div>` : empty('No properties match', 'Try clearing a filter, or add a new property.', btn('Add property', { a: 'data-act="newProperty"', i: 'plus' }));
   return page('Properties', S.props.length + ' total · ' + S.props.filter((p) => p.status === 'Available').length + ' available' + (nd ? ' · ' + nd + ' draft' + (nd === 1 ? '' : 's') : ''), (canA('import') ? btn('Import', { k: 'sec', a: 'data-act="importFor" data-k="properties"' }) : '') + (canW('properties') ? btn('Add property', { i: 'plus', a: 'data-act="newProperty"' }) : ''),
     `<div class="head">${searchBox('q.props', 'Search properties — ID, locality, owner, BHK, project…')}${purposeSeg('props')}${fld('', 'tab.propCat', { opts: [['all', 'All categories'], ['Residential', 'Residential'], ['Commercial', 'Commercial'], ['Land', 'Land']], rer: 1, aria: 'Category', style: 'min-width:0;flex:none' })}${fld('', 'tab.propStatus', { opts: [['all', 'Any status'], ['Available', 'Available'], ['On hold', 'On hold'], ['Draft', 'Draft' + (nd ? ' (' + nd + ')' : '')], ['done', 'Sold / Rented / Leased']], rer: 1, aria: 'Status', style: 'min-width:0;flex:none' })}<div class="inp" style="width:200px;flex:none" title="Ready now, or expected to complete within this many months"><span class="pre">Ready within</span><input id="within" data-f="tab.within" data-render="1" value="${esc(S.tab.within || '')}" inputmode="numeric" placeholder="—" aria-label="Completion within months"><span class="suf">months</span></div><div class="grow"></div>${fld('', 'tab.propSort', { opts: [['newest', 'Newest first'], ['price_asc', 'Price: low to high'], ['price_desc', 'Price: high to low'], ['area', 'Area: large to small']], rer: 1, aria: 'Sort by', style: 'min-width:0;flex:none;margin-left:auto' })}</div>${card(tbl, 'flush')}`);
 }
@@ -1180,21 +1203,24 @@ function findAlerts(p) {
 function matchesView() {
   const pf = S.f.matches; const all = pendingReqs(); const mq = (S.q.matches || '').trim(); const list = all.filter((r) => (pf === 'all' || r.purpose === pf) && (!mq || kw(reqHay(r), mq)));
   if (!list.find((r) => r.id === S.tab.matchReq)) S.tab.matchReq = list[0] ? list[0].id : null;
-  const r = list.find((x) => x.id === S.tab.matchReq); const sel = S.tab.matchSel || []; const ms = r ? matchesFor(r) : [];
-  // Budget range text for a requirement (sale shows lakhs/crores, rent shows monthly).
-  const rangeTxt = (x) => (x.purpose === 'sale' ? fmtL(x.min) + '–' + fmtL(x.max) : fmtRent(x.min) + '–' + fmtRent(x.max));
-  // One dropdown entry per person; a person's several requirements are picked with the chips under it. A lead joins the prospect of the same name.
+  const sel = S.tab.matchSel || [];
+  // One dropdown entry per person. A lead joins the prospect of the same name.
   const groups: Rec[] = [];
   list.slice().sort((a, b) => Number(!!a.lead) - Number(!!b.lead)).forEach((x) => { const name = reqWho(x); const same = (g: Rec) => (x.lead ? g.name.trim().toLowerCase() === name.trim().toLowerCase() : g.cid === x.cid); const g = groups.find(same); if (g) g.reqs.push(x); else groups.push({ cid: x.cid, name, reqs: [x] }); });
+  const kindOf = (g: Rec) => (g.reqs.every((x: Rec) => x.lead) ? 'Lead' : 'Prospect');
   const cur = groups.find((g) => g.reqs.some((x: Rec) => x.id === S.tab.matchReq));
+  // Prospect requirements come first in a group, so Send and Visit go to the prospect.
+  const r = cur ? cur.reqs[0] : null; if (r) S.tab.matchReq = r.id;
+  // Properties for all the person's requirements, each once with its best score.
+  const best = new Map<string, Rec>();
+  if (cur) cur.reqs.forEach((x: Rec) => matchesFor(x).forEach((m) => { const b = best.get(m.p.id); if (!b || m.score > b.score) best.set(m.p.id, m); }));
+  const ms = Array.from(best.values()).sort((a, b) => b.score - a.score);
   // Type-to-search picker: closed it shows the chosen name; focused it filters the names (name, locality, phone, requirement ID).
-  const whoLabel = (g: Rec) => g.name + (g.reqs.every((x: Rec) => x.lead) ? ' · Lead' : '') + (g.reqs.length > 1 ? ' (' + g.reqs.length + ')' : '');
   const found = groups.filter((g) => !S.mw.q.trim() || kw(g.name.toLowerCase(), S.mw.q.trim()) || g.reqs.some((x: Rec) => kw(reqHay(x), S.mw.q.trim())));
-  const whoPick = `<div data-popwrap="1" style="position:relative;flex:1 1 240px;max-width:360px;min-width:0"><label class="search" style="max-width:none">${ico('search', 18)}<input id="mw_q" data-f="mw.q" data-render="1" data-focus="mw" value="${esc(S.mw.open ? S.mw.q : cur ? whoLabel(cur) : '')}" placeholder="${esc(cur ? whoLabel(cur) + ' — type to search' : 'Search prospect or lead')}" aria-label="Search prospect or lead" autocomplete="off"></label>${S.mw.open ? `<div class="pop">${found.map((g) => `<button type="button" data-act="mwPick" data-id="${esc(g === cur ? S.tab.matchReq : g.reqs[0].id)}"${g === cur ? ' style="background:var(--p-soft)"' : ''}><b>${esc(whoLabel(g))}</b></button>`).join('') || '<div class="opt sub">No name found</div>'}</div>` : ''}</div>`;
-  const reqChips = cur && cur.reqs.length > 1 ? chipSet('tab.matchReq', cur.reqs.map((x: Rec) => [x.id, [PURPOSE[x.purpose], x.bhk ? x.bhk + ' BHK' : '', rangeTxt(x), x.lead ? 'Lead' : x.id].filter(Boolean).join(' · ')]), S.tab.matchReq) : '';
-  return page('Matches', r ? ms.length + ' properties · best ' + (ms[0] ? ms[0].score : 0) + '%' : 'No requirement', btn('Send to client', { k: 'ghost', i: 'chat', a: 'data-act="shareSel"' }) + btn('Schedule visit', { a: 'data-act="visitSel"' }),
-    `<div class="note">${ico('info', 18)}<div>Matching runs on <b>properties</b> against every pending requirement — prospects and leads, qualified or not.</div></div><div class="head">${purposeSeg('matches')}${whoPick}</div>${reqChips}
-    ${r ? card(`<div class="sub">${esc(reqWho(r))} · ${esc(r.locs.join(', ') || 'Any area')} · ${rangeTxt(r)} · ${esc(r.area)}</div>` + (ms.length ? `<div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${ms.map((m) => `<div style="border-bottom:1px solid var(--line)"><div class="li" style="border:none">${chk(sel.includes(m.p.id), '', `data-act="matchSel" data-id="${m.p.id}" aria-label="Select ${m.p.id}"`)}<a class="grow" href="#/properties/${m.p.id}"><b>${propLabel(m.p)}</b><div class="sub">${esc(m.p.loc)} · ${m.p.area} sq ft · ${fmtPrice(m.p)}</div></a>${badge(m.score + '%', m.score >= 80 ? 'ok' : m.score >= 60 ? 'blue' : 'warn')}<button type="button" class="btn ghost sm" data-act="why" data-id="${m.p.id}">Why this?</button></div>${S.tab.why === m.p.id ? `<div style="padding:0 16px 14px 56px;display:flex;gap:8px;flex-wrap:wrap">${m.why.map((w) => `<span class="badge ${w[2] ? 'ok' : 'err'}">${w[2] ? '✓' : '✗'} ${w[0]} ${w[2] ? '+' + w[1] : ''}</span>`).join('')}</div>` : ''}</div>`).join('')}</div>` : '<div class="sub" style="padding:16px 0">No properties match this requirement yet.</div>')) : card('<div class="sub">Add a requirement or a lead with a basic requirement to see matches.</div>')}`);
+  const whoPick = `<div data-popwrap="1" style="position:relative;flex:1 1 240px;max-width:360px;min-width:0"><label class="search" style="max-width:none">${ico('search', 18)}<input id="mw_q" data-f="mw.q" data-render="1" data-focus="mw" value="${esc(S.mw.open ? S.mw.q : cur ? cur.name : '')}" placeholder="${esc(cur ? cur.name + ' — type to search' : 'Search prospect or lead')}" aria-label="Search prospect or lead" autocomplete="off"></label>${S.mw.open ? `<div class="pop">${found.map((g) => `<button type="button" data-act="mwPick" data-id="${esc(g.reqs[0].id)}"${g === cur ? ' style="background:var(--p-soft)"' : ''}><b class="grow">${esc(g.name)}</b><span class="sub">${kindOf(g)}</span></button>`).join('') || '<div class="opt sub">No name found</div>'}</div>` : ''}</div>`;
+  return page('Matches', '', btn('Send to client', { k: 'ghost', i: 'chat', a: 'data-act="shareSel"' }) + btn('Schedule visit', { a: 'data-act="visitSel"' }),
+    `<div class="head">${purposeSeg('matches')}${whoPick}</div>
+    ${r ? card((ms.length ? `<div class="list" style="margin:calc(var(--pad)*-1) calc(var(--pad)*-1) calc(var(--pad)*-1)">${ms.map((m) => `<div style="border-bottom:1px solid var(--line)"><div class="li" style="border:none">${chk(sel.includes(m.p.id), '', `data-act="matchSel" data-id="${m.p.id}" aria-label="Select ${m.p.id}"`)}<div class="grow"><a href="#/properties/${m.p.id}" style="display:block"><b>${propLabel(m.p)}</b></a><div class="sub"><a href="#/properties/${m.p.id}">${esc(m.p.loc)} · ${m.p.area} sq ft · ${fmtPrice(m.p)}</a>${OPS && cur ? OPS.offeredTo(m.p.id, cur) : ''}</div></div>${badge(m.score + '%', m.score >= 80 ? 'ok' : m.score >= 60 ? 'blue' : 'warn')}<button type="button" class="btn ghost sm" data-act="why" data-id="${m.p.id}">Why this?</button></div>${S.tab.why === m.p.id ? `<div style="padding:0 16px 14px 56px;display:flex;gap:8px;flex-wrap:wrap">${m.why.map((w) => `<span class="badge ${w[2] ? 'ok' : 'err'}">${w[2] ? '✓' : '✗'} ${w[0]} ${w[2] ? '+' + w[1] : ''}</span>`).join('')}</div>` : ''}</div>`).join('')}</div>` : '<div class="sub" style="padding:16px 0">No properties match this requirement yet.</div>')) : card('<div class="sub">Add a requirement or a lead with a basic requirement to see matches.</div>')}`);
 }
 // Leads list screen.
 function leadsView() {
@@ -1204,7 +1230,7 @@ function leadsView() {
   return page('Leads', S.leads.length + ' leads · ' + S.leads.filter((l) => l.stage === 'Lead').length + ' open', (canA('import') ? btn('Import', { k: 'sec', a: 'data-act="importFor" data-k="leads"' }) : '') + btn('Add lead', { i: 'plus', a: 'data-act="openModal" data-m="lead"' }),
     `<div class="head"><label class="search" style="max-width:360px;flex:1">${ico('search', 18)}<input id="lq" data-f="q.leads" data-render="1" value="${esc(S.q.leads || '')}" placeholder="Search by name or requirement" aria-label="Search leads" autocomplete="off"></label><div class="seg">${[['all', 'All'], ['sale', 'Sale'], ['rent', 'Rent/Lease']].map((x) => `<button type="button" class="${pf === x[0] ? 'on' : ''}" data-act="tab" data-k="leadPurpose" data-v="${x[0]}">${x[1]}</button>`).join('')}</div></div>
     <div class="tabs">${['All', ...LSTAGES].map((s) => `<button type="button" class="${st === s ? 'on' : ''}" data-act="filt" data-k="leads" data-v="${s}">${s === 'All' ? 'All' : lstLabel(s)} (${s === 'All' ? base.length : base.filter((l) => l.stage === s).length})</button>`).join('')}</div>
-    ${card(rows.length ? `<div class="scroll-x"><table class="tbl"><thead><tr><th>Lead</th><th>Interest</th><th>Budget</th><th>Source</th><th>Status</th>${rowActsTh()}</tr></thead><tbody>${rows.map((l) => `<tr class="lnk" data-href="#/leads/${l.id}"><td><div style="display:flex;gap:10px;align-items:center"><div class="av">${initials(l.name)}</div><div><b>${esc(l.name)}</b> ${l.tags.map((t) => badge(t)).join(' ')}<span class="sub ph">${esc(maskNum(l.phone))}</span></div></div></td><td>${badge(l.intent === 'buy' ? 'Buy' : 'Rent/Lease', l.intent === 'rent' ? 'blue' : '')}<div class="sub" style="font-size:12px">${esc(l.want)}</div></td><td>${esc(l.budget)}</td><td>${esc(l.source)}</td><td>${l.stage === 'Lead' ? '<span class="sub">—</span>' : lstBadge(l.stage)}</td>${rowActsTd('lead', l.id)}</tr>`).join('')}</tbody></table></div>` : empty('No leads here', 'Nothing in this status yet.'), 'flush')}`);
+    ${card(rows.length ? `<div class="scroll-x"><table class="tbl"><thead><tr><th>Lead</th><th>Interest</th><th>Budget</th><th>Source</th><th>Status</th>${rowActsTh()}</tr></thead><tbody>${rows.map((l) => `<tr class="lnk" data-href="#/leads/${l.id}"><td><div style="display:flex;gap:10px;align-items:center"><div class="av">${initials(l.name)}</div><div><b>${esc(l.name)}</b> ${l.tags.map((t) => badge(t)).join(' ')}</div></div></td><td>${badge(l.intent === 'buy' ? 'Buy' : 'Rent/Lease', l.intent === 'rent' ? 'blue' : '')}<div class="sub" style="font-size:12px">${esc(l.want)}</div></td><td>${esc(l.budget)}</td><td>${esc(l.source)}</td><td>${l.stage === 'Lead' ? '<span class="sub">—</span>' : lstBadge(l.stage)}</td>${rowActsTd('lead', l.id)}</tr>`).join('')}</tbody></table></div>` : empty('No leads here', 'Nothing in this status yet.'), 'flush')}`);
 }
 // Lead detail: stages, activity log, notes, links, convert action.
 function leadDetail(id) {
@@ -1227,7 +1253,7 @@ function prospectsView() {
   const cnt = (t) => S.prospects.filter((c) => c.type === t).length;
   return page('Prospects', S.prospects.length + ' prospects · ' + cnt('Buyer') + ' buyers · ' + cnt('Tenant') + ' tenants · ' + cnt('Owner') + ' owners', (canA('import') ? btn('Import', { k: 'sec', a: 'data-act="importFor" data-k="prospects"' }) : '') + btn('Add prospect', { i: 'plus', a: 'data-act="openModal" data-m="prospect"' }),
     `<div class="head">${searchBox('q.prospects', 'Name, phone, email')}<div class="chips">${[['all', 'All'], ['Buyer', 'Buyers'], ['Tenant', 'Tenants'], ['Owner', 'Owners'], ['nri', 'NRI']].map((x) => chip(x[1], st === x[0], `data-act="filt" data-k="prospects" data-v="${x[0]}"`)).join('')}</div></div>
-    ${card(rows.length ? `<div class="scroll-x"><table class="tbl"><thead><tr><th>Prospect</th><th>Type</th><th>City</th><th>Source</th><th>Requirements</th>${rowActsTh()}</tr></thead><tbody>${rows.map((c) => `<tr class="lnk" data-href="#/prospects/${c.id}"><td><div style="display:flex;gap:10px;align-items:center"><div class="av">${initials(c.name)}</div><div><b>${esc(c.name)}</b> ${c.nri ? badge('NRI') : ''}<span class="sub ph">${esc(maskNum(c.phone))}</span></div></div></td><td>${badge(c.type, c.type === 'Tenant' ? 'blue' : '')}</td><td>${esc(c.city)}</td><td>${esc(c.source)}</td><td>${S.reqs.filter((r) => r.cid === c.id).length}</td>${rowActsTd('prospect', c.id)}</tr>`).join('')}</tbody></table></div>` : empty('No prospects here', 'Convert a lead or add a prospect directly.'), 'flush')}`);
+    ${card(rows.length ? `<div class="scroll-x"><table class="tbl"><thead><tr><th>Prospect</th><th>Type</th><th>City</th><th>Source</th><th>Requirements</th>${rowActsTh()}</tr></thead><tbody>${rows.map((c) => `<tr class="lnk" data-href="#/prospects/${c.id}"><td><div style="display:flex;gap:10px;align-items:center"><div class="av">${initials(c.name)}</div><div><b>${esc(c.name)}</b> ${c.nri ? badge('NRI') : ''}</div></div></td><td>${badge(c.type, c.type === 'Tenant' ? 'blue' : '')}</td><td>${esc(c.city)}</td><td>${esc(c.source)}</td><td>${S.reqs.filter((r) => r.cid === c.id).length}</td>${rowActsTd('prospect', c.id)}</tr>`).join('')}</tbody></table></div>` : empty('No prospects here', 'Convert a lead or add a prospect directly.'), 'flush')}`);
 }
 // Modal for sharing selected properties with a prospect (WhatsApp/email).
 function shareModal(m, wrap, cancel, D) {
@@ -1236,7 +1262,7 @@ function shareModal(m, wrap, cancel, D) {
   const to = D.shareTo || ''; const c = prosById(to); const noWa = c && c.waOk === false;
   return wrap('Share properties', `<div class="sub">${ids.length} selected: ${esc(ids.join(', ') || 'none')}</div>${fld('Send to', 'd.shareTo', { opts: [['', 'Choose a prospect…'], ...S.prospects.map((x) => [x.id, x.name])], rer: 1 })}${noWa ? `<div class="note" style="background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn)">${ico('info', 18)}<div>${esc(c.name)}’s number is flagged as <b>not on WhatsApp</b>. Send by email instead, or update the number.</div></div>` : ''}
     ${docs.length ? `<div class="card" style="background:var(--bg);gap:2px"><b>Include documents</b><div class="sub" style="font-size:12px;margin-bottom:4px">Only files marked Shareable can be sent. Owner ID and title papers never appear here.</div>${docs.map((x) => chk(S.d.shareSel[x.f.id] !== false, esc(x.f.name) + ' <span class="sub">· ' + x.pid + ' · ' + esc(x.f.cat) + '</span>', `data-act="shareDocTog" data-id="${x.f.id}"`)).join('')}</div>` : '<div class="sub" style="font-size:12px">No shareable documents on these properties yet.</div>'}
-    <div class="card" style="background:var(--bg)"><b>WhatsApp</b><div class="sub">A short message with links to the PDF and the documents (links do not expire).</div>${btn('Share via WhatsApp', { i: 'chat', a: 'data-act="shareVia" data-v="WhatsApp"' + (noWa || S.mailBusy ? ' disabled' : '') })}</div><div class="card" style="background:var(--bg)"><b>Email</b><div class="sub">One email with a PDF of the selected properties and the chosen documents attached.</div>${btn('Share via Email', { i: 'mail', k: 'ghost', a: 'data-act="shareVia" data-v="Email"' + (S.mailBusy ? ' disabled' : '') })}</div>`, cancel);
+    ${TPL.shareFields(m)}<div class="card" style="background:var(--bg)"><b>WhatsApp</b><div class="sub">A short message with links to the PDF and the documents (links do not expire).</div>${btn('Share via WhatsApp', { i: 'chat', a: 'data-act="shareVia" data-v="WhatsApp"' + (noWa || S.mailBusy ? ' disabled' : '') })}</div><div class="card" style="background:var(--bg)"><b>Email</b><div class="sub">${S.mailOk === false ? 'Opens in Gmail with links to the PDF and the documents.' : 'One email with a PDF of the selected properties and the chosen documents attached.'}</div>${btn('Share via Email', { i: 'mail', k: 'ghost', a: 'data-act="shareVia" data-v="Email"' + (S.mailBusy ? ' disabled' : '') })}</div>`, cancel);
 }
 
 
@@ -1250,7 +1276,7 @@ function prospectProfile(id) {
     reqs: rq.length ? `<div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${rq.map((r) => `<a class="li" href="#/requirements/${r.id}"><div class="grow"><b>${r.id}</b><div class="sub">${PURPOSE[r.purpose]}${reqSpec(r) ? ' · ' + reqSpec(r) : ''} · ${esc(r.locs.join(', '))}</div></div>${badge(r.status, r.status === 'Active' ? 'ok' : '')}</a>`).join('')}</div>` : '<div class="sub">No requirements yet.</div>',
     matches: ms.length ? `<div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${ms.map((m) => `<a class="li" href="#/properties/${m.p.id}"><div class="grow"><b>${propLabel(m.p)}</b><div class="sub">${fmtPrice(m.p)} · ${esc(m.p.loc)}</div></div>${badge(m.score + '%', 'ok')}</a>`).join('')}</div>` : '<div class="sub">No matches.</div>',
     visits: vs.length ? `<div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${vs.map((v) => `<a class="li" href="#/visits/${v.id}"><div class="grow"><b>${propLabel(propById(v.prop))}</b><div class="sub">${esc(v.when)}</div></div>${statusBadge(v.status)}</a>`).join('')}</div>` : '<div class="sub">No visits.</div>',
-    fus: fs.length ? `<div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${fs.map((f) => `<div class="li"><div class="grow"><b>${esc(f.kind)}</b><div class="sub">${esc(f.note)}</div></div><span class="sub">${esc(f.when)}</span></div>`).join('')}</div>` : '<div class="sub">No follow-ups.</div>',
+    fus: fs.length ? `<div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${fs.map((f) => `<div class="li"><div class="grow"><b>${esc(f.kind)}</b><div class="sub">${esc(f.note)}</div></div><span class="sub">${esc(fuLabel(f))}</span></div>`).join('')}</div>` : '<div class="sub">No follow-ups.</div>',
     deals: ds.length ? `<div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${ds.map((d) => `<a class="li" href="#/deals/${d.id}"><div class="grow"><b>${d.id}</b><div class="sub">${propLabel(propById(d.prop))} · ${PURPOSE[d.kind === 'lease' ? 'rent' : d.kind]}</div></div>${badge(STAGE_LABEL[d.stage])}</a>`).join('')}</div>` : '<div class="sub">No deals.</div>' }[tab];
   return page(esc(c.name) + (c.nri ? ' ' + badge('NRI') : ''), c.type + ' · ' + esc(maskNum(c.phone)), '<span class="mobile-only">' + btn('Call', { k: 'ghost', i: 'phone', a: 'data-act="toast" data-t="Calling…"' }) + '</span>' + btn('WhatsApp', { k: 'ghost', i: 'chat', a: 'data-act="toast" data-t="' + (c.waOk === false ? 'This number is not on WhatsApp — use email' : 'Opening WhatsApp…') + '"' }) + btn('Add requirement', { i: 'plus', a: `data-act="newReq" data-cid="${c.id}"` }),
     `<div class="card">${tabsBar('prospect', [['overview', 'Overview'], ['reqs', 'Requirements (' + rq.length + ')'], ['matches', 'Matches (' + ms.length + ')'], ['visits', 'Visits (' + vs.length + ')'], ['fus', 'Follow-ups (' + fs.length + ')'], ['deals', 'Deals (' + ds.length + ')']], tab)}${body}</div>${card(docPanel('pros:' + c.id))}`);
@@ -1276,7 +1302,7 @@ function reqsView() {
   const w = canW('requirements');
   return page('Requirements', 'One row per client, with how many requirements they have.', w ? btn('Add requirement', { i: 'plus', a: 'data-act="newReq"' }) : '',
     `<div class="head">${searchBox('q.reqs', 'Search clients, locality, requirement ID…')}</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">${tile(clients.length, 'Clients', 'var(--line2)', 'var(--text)')}${tile(cnt('Active'), 'Active requirements', 'var(--p-soft)', 'var(--p)')}${tile(cnt('On hold'), 'On hold', 'var(--warn-soft, #fff3d6)', '#7a4e00')}${tile(cnt('Fulfilled'), 'Fulfilled', 'var(--ok-soft)', 'var(--ok)')}</div>
-    ${card(rows.length ? `<div class="scroll-x"><table class="tbl"><thead><tr><th>Client</th><th>Requirements</th><th></th></tr></thead><tbody>${rows.map((c) => { const n = mine(c).length; return `<tr class="lnk" data-href="#/requirements/${mine(c)[0].id}"><td data-l="Client"><div style="display:flex;gap:12px;align-items:center"><div class="av">${initials(c.name)}</div><div><b>${esc(c.name)}</b><span class="sub ph">${esc(maskNum(c.phone))} · ${esc(c.type)}</span></div></div></td><td data-l="Requirements">${badge(n + (n === 1 ? ' requirement' : ' requirements'), 'blue')}</td><td style="text-align:right" data-l="Actions"><div class="nwrow">${btn('View', { k: 'ghost sm', href: '#/requirements/' + mine(c)[0].id })}${w ? btn('Add requirement for ' + esc(c.name.split(' ')[0]), { k: 'sm', a: `data-act="newReq" data-cid="${c.id}"` }) : ''}</div></td></tr>`; }).join('')}</tbody></table></div>` : empty(q ? 'No client matches “' + esc(q) + '”' : 'No requirements yet', q ? 'Try a name, phone, locality or requirement ID.' : 'Add a requirement to get started.'), 'flush')}`);
+    ${card(rows.length ? `<div class="scroll-x"><table class="tbl"><thead><tr><th>Client</th><th>Requirements</th><th></th></tr></thead><tbody>${rows.map((c) => { const n = mine(c).length; return `<tr class="lnk" data-href="#/requirements/${mine(c)[0].id}"><td data-l="Client"><div style="display:flex;gap:12px;align-items:center"><div class="av">${initials(c.name)}</div><div><b>${esc(c.name)}</b><span class="sub ph">${esc(c.type)}</span></div></div></td><td data-l="Requirements">${badge(n + (n === 1 ? ' requirement' : ' requirements'), 'blue')}</td><td style="text-align:right" data-l="Actions"><div class="nwrow">${btn('View', { k: 'ghost sm', href: '#/requirements/' + mine(c)[0].id })}${w ? btn('Add requirement', { k: 'sm', a: `data-act="newReq" data-cid="${c.id}"` }) : ''}</div></td></tr>`; }).join('')}</tbody></table></div>` : empty(q ? 'No client matches “' + esc(q) + '”' : 'No requirements yet', q ? 'Try a name, phone, locality or requirement ID.' : 'Add a requirement to get started.'), 'flush')}`);
 }
 // Requirement detail: the client's requirements as tabs, then every detail of the chosen one.
 function reqDetail(id) {
@@ -1355,7 +1381,7 @@ function visitsView() {
   const days = [...new Set(rows.map((v) => v.date))];
   const list = days.map((d) => card(`<h2>${esc(dayLbl(parseISO(d)))}${d === iso(today) ? ' · Today' : ''}</h2><div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${rows.filter((v) => v.date === d).map((v) => `<a class="li" href="#/visits/${v.id}"><span class="mono" style="width:70px;font-size:13px">${fmt12(v.time)}</span><div class="grow"><b>${esc(prosById(v.cid).name)}</b><div class="sub">${propLabel(propById(v.prop))} ${badge(PURPOSE[propById(v.prop).purpose], propById(v.prop).purpose === 'rent' ? 'blue' : '')}</div></div>${statusBadge(v.status)}${rowActs('visit', v.id)}</a>`).join('')}</div>`)).join('') || card(empty('No visits here', 'Schedule one from a property, a match or the calendar.'));
   return page('Visits', S.visits.filter((v) => ['Scheduled', 'Confirmed'].includes(v.status)).length + ' upcoming · ' + S.visits.filter((v) => v.date === iso(today) && v.status !== 'Cancelled').length + ' today', btn('Schedule visit', { i: 'plus', a: 'data-act="openModal" data-m="visit"' }),
-    `<div class="head">${searchBox('q.visits', 'Search visits — client, property, status…')}<div class="seg">${[['cal', 'Calendar'], ['list', 'List']].map((x) => `<button type="button" class="${vw === x[0] ? 'on' : ''}" data-act="tab" data-k="visitView" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>${purposeSeg('visits')}<div class="chips">${['all', 'Scheduled', 'Confirmed', 'Completed', 'Cancelled'].map((x) => chip(x === 'all' ? 'All' : x, st === x, `data-act="tab" data-k="visitStatus" data-v="${x}"`)).join('')}</div></div>${vw === 'cal' ? calendarHtml(rows) : list}`);
+    `<div class="head">${searchBox('q.visits', 'Search visits — client, property, status…')}<div class="seg">${[['cal', 'Calendar'], ['list', 'List']].map((x) => `<button type="button" class="${vw === x[0] ? 'on' : ''}" data-act="tab" data-k="visitView" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>${purposeSeg('visits')}<div class="chips">${['all', 'Scheduled', 'Confirmed', 'Completed', 'Cancelled'].map((x) => chip(x === 'all' ? 'All' : x, st === x, `data-act="tab" data-k="visitStatus" data-v="${x}"`)).join('')}</div></div>${vw === 'cal' ? calendarHtml(rows) : `<div class="lt-list stack">${list}</div>`}`);
 }
 // Visit detail with reschedule / outcome actions.
 function visitDetail(id) {
@@ -1363,8 +1389,14 @@ function visitDetail(id) {
   const p = propById(v.prop); const c = prosById(v.cid); const open = ['Scheduled', 'Confirmed'].includes(v.status);
   return page(v.id, esc(v.when), (open ? btn('Cancel visit', { k: 'danger', a: `data-act="visitStatus" data-id="${v.id}" data-v="Cancelled"` }) + btn('Reschedule', { k: 'ghost', a: `data-act="openModal" data-m="resched" data-id="${v.id}"` }) + (v.status === 'Scheduled' ? btn('Confirm', { k: 'ghost', a: `data-act="visitStatus" data-id="${v.id}" data-v="Confirmed"` }) : '') + btn('Mark completed', { a: `data-act="openModal" data-m="outcome" data-id="${v.id}"` }) : ''),
     `<div class="grid2"><div class="stack">${card(`${kv([['When', esc(v.when)], ['Status', statusBadge(v.status)], ['Prospect', `<a href="#/prospects/${c.id}" style="color:var(--p)">${esc(c.name)}</a>`], ['Property', `<a href="#/properties/${p.id}" style="color:var(--p)">${propLabel(p)}</a> ${badge(PURPOSE[p.purpose], p.purpose === 'rent' ? 'blue' : '')}`], ['Notes', esc(v.notes || '—')], ['Reminder', '1 hour before · WhatsApp']])}`)}${card(`<h2>Activity log</h2><div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${v.log.map((l, i) => `<div class="li"><div class="grow">${esc(l)}</div><span class="sub">${i === 0 ? 'Latest' : 'Earlier'}</span></div>`).join('')}</div>`)}</div>
-    <div class="stack">${card(`<h2>Map</h2>${ph(180, 'Map preview')}${btn('Directions', { k: 'sec', a: 'data-act="toast" data-t="Opens Google Maps directions in the live product"' })}`)}${card(docPanel('visit:' + v.id, { title: 'Attachments' }))}</div></div>`);
+    <div class="stack">${card(`<h2>Map</h2>${ph(180, 'Map preview')}${btn('Directions', { k: 'sec', a: 'data-act="toast" data-t="Opens Google Maps directions in the live product"' })}`)}${((x) => (x ? card('<h2>Photos</h2>' + x) : ''))(PHOTOS?.slider('visit:' + v.id, 'height:240px'))}${card(docPanel('visit:' + v.id, { title: 'Attachments' }))}</div></div>`);
 }
+// Follow-up time: kept as 24-hour 'HH:MM' inside the due text ('Today · 14:30'), shown and chosen with AM / PM.
+const fuTimeIn = (when) => { const m = String(when || '').match(/(\d{1,2}):(\d{2})(?:\s*([ap]m))?\s*$/i); if (!m) return ''; let h = Number(m[1]); if (m[3]) h = (h % 12) + (/p/i.test(m[3]) ? 12 : 0); return String(h).padStart(2, '0') + ':' + m[2]; };
+// Due text with its time as 2:30 PM.
+const fuWhen = (when) => { const t = fuTimeIn(when); return t ? String(when).replace(/\d{1,2}:\d{2}(?:\s*[ap]m)?\s*$/i, fmt12(t).toUpperCase()) : String(when || ''); };
+// Due text worked out from the real date: 'Today · 2:30 PM', 'Yesterday', 'Thu 10 Dec · 11:00 AM'.
+const fuLabel = (f) => { const d = fuDate(f); if (f.done || !d) return fuWhen(f.when); const t = fuTimeIn(f.when); const day = d === fuDay(0) ? 'Today' : d === fuDay(1) ? 'Tomorrow' : d === fuDay(-1) ? 'Yesterday' : dayLbl(parseISO(d)); return day + (t ? ' · ' + fmt12(t).toUpperCase() : ''); };
 // Follow-ups screen.
 
 
@@ -1376,33 +1408,8 @@ function followupsView() {
   const items = (k) => S.fus.filter((f) =>
     (pf === 'all' || f.p === pf) &&
     (!fq || kw(hay(f), fq)) &&
-    (k === 'done' ? f.done : !f.done && f.due === k)
+    (k === 'done' ? f.done : !f.done && fuDue(f) === k)
   );
-
-  // Format time to 12-hour format with AM/PM.
-  const formatFuTime = (value) => {
-    if (!value) return '';
-
-    const match = String(value).match(
-      /^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i
-    );
-
-    if (!match) return value;
-
-    let hours = Number(match[1]);
-    const minutes = match[2];
-    let period = match[3];
-
-    if (!period) {
-      period = hours >= 12 ? 'PM' : 'AM';
-      hours = hours % 12 || 12;
-    } else {
-      period = period.toUpperCase();
-      hours = hours % 12 || 12;
-    }
-
-    return `${hours}:${minutes} ${period}`;
-  };
 
   const list = items(tab);
 
@@ -1511,12 +1518,13 @@ function followupsView() {
               <div class="fu-details">
                 <span class="fu-name">${esc(f.who)}</span>
                 <span class="fu-time">
-                  ◷ ${esc(formatFuTime(f.when))}
+                  ◷ ${esc(fuLabel(f))}
                 </span>
               </div>
 
               <div class="fu-actions">
                 ${!f.done ? `
+                  ${'' /* Send option hidden for now. To bring it back, replace this line with: ${TPL.sendBtn(f)} */}
                   ${btn('Snooze',{
                     k:'sec sm',
                     a:`data-act="fuSnooze" data-id="${f.id}"`
@@ -1690,7 +1698,8 @@ function leaseFields(P, d, hasId?) {
 }
 // New deal form.
 function dealForm() {
-  const d = S.d.deal; const P = 'd.deal.'; const p = propById(d.prop); const sale = d.kind !== 'rent' && d.kind !== 'lease'; const unit = sale ? 'lakh' : '/mo ×1000';
+  if (!S.prospects.length) return page('Create deal', '', '', empty('Add a prospect first', 'A deal needs a buyer or tenant. Add the prospect, then create the deal.', btn('Add prospect', { a: 'data-act="openModal" data-m="prospect"', i: 'plus' })));
+  const d = S.d.deal; if (!prosById(d.cid)) d.cid = S.prospects[0].id; const P = 'd.deal.'; const p = propById(d.prop); const sale = d.kind !== 'rent' && d.kind !== 'lease'; const unit = sale ? 'lakh' : '/mo ×1000';
   return page('Create deal', 'New deals start in Negotiation — add the closing price once terms are agreed', btn('Cancel', { k: 'sec', href: '#/deals' }) + btn('Create deal', { a: 'data-act="saveDeal"' }),
     `<div class="card"><div class="row">${fld('Buyer / tenant', P + 'cid', { opts: S.prospects.map((c) => [c.id, c.name]) })}${fld('Property', P + 'prop', { opts: [['', '— choose —']].concat(S.props.filter((x) => (x.status === 'Available' || x.status === 'On hold') && x.purpose === (sale ? 'sale' : 'rent')).map((x) => [x.id, propLabel(x)])), rer: 1, hint: sale ? 'Showing properties for sale' : 'Showing properties for rent / lease' })}</div>
     ${OPS && d.prop ? OPS.propWarn(d.prop) : ''}
@@ -1914,9 +1923,9 @@ function exportView() {
       <div class="note">${ico('info', 18)}<div><b>${t.rows.length}</b> record${t.rows.length === 1 ? '' : 's'} match. Phone numbers and emails are never included in exports.</div></div>
       ${needsAppr ? `<div class="sub" style="font-size:12px">Exports from your role need approval from an Admin or Manager first.</div>` : ''}
       <div>${btn(needsAppr ? 'Request export' : 'Export as CSV', { i: needsAppr ? 'clock' : 'download', a: 'data-act="doExport"' })}</div>`)}
-    ${card(`<h2>Preview</h2><div class="scroll-x"><table class="tbl"><thead><tr>${t.head.slice(0, 6).map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.slice(0, 6).map((r) => `<tr>${r.slice(0, 6).map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div><div class="sub" style="font-size:12px">First ${Math.min(6, t.rows.length)} of ${t.rows.length} rows, first 6 columns.</div>`)}</div>
+    ${card(`<h2>Preview</h2><div class="scroll-x"><table class="tbl" data-plain="1"><thead><tr>${t.head.slice(0, 6).map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.slice(0, 6).map((r) => `<tr>${r.slice(0, 6).map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div><div class="sub" style="font-size:12px">First ${Math.min(6, t.rows.length)} of ${t.rows.length} rows, first 6 columns.</div>`)}</div>
     <div class="stack">${canA('approveExports') && queue.length ? card(`<h2>Export requests waiting for you</h2>${queue.map((r) => `<div class="head" style="min-height:44px"><div class="grow"><b>${esc(EXP_KINDS[r.kind][0])}</b> · ${r.n} rows<div class="sub" style="font-size:12px">${esc(r.by)} · ${esc(dateTxt(r.at))}</div></div>${btn('Reject', { k: 'ghost sm', a: `data-act="expAppr" data-id="${r.id}" data-v="Rejected"` })}${btn('Approve', { k: 'sm', a: `data-act="expAppr" data-id="${r.id}" data-v="Approved"` })}</div>`).join('')}`) : ''}${mine.length ? card(`<h2>My export requests</h2>${mine.map((r) => `<div class="head" style="min-height:44px"><div class="grow"><b>${esc(EXP_KINDS[r.kind][0])}</b> · ${r.n} rows<div class="sub" style="font-size:12px">${esc(dateTxt(r.at))}${r.decidedBy ? ' · ' + (r.status === 'Rejected' ? 'rejected' : 'approved') + ' by ' + esc(r.decidedBy) : ''}</div></div>${badge(r.status, r.status === 'Approved' ? 'ok' : r.status === 'Rejected' ? 'err' : 'warn')}${r.status === 'Approved' ? btn('Download', { k: 'ghost sm', a: `data-act="expDl" data-id="${r.id}"` }) : ''}</div>`).join('')}`) : ''}
-    ${card(`<h2>Recent exports</h2><div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${S.exportLog.slice(0, 8).map((x) => `<div class="li"><div class="grow"><b>${esc(x.who)}</b> exported ${esc(x.what)}<div class="sub" style="font-size:12px">${x.n} rows</div></div><span class="sub">${esc(fmtStamp(x.at))}</span></div>`).join('') || '<div class="li sub">No exports yet.</div>'}</div>`)}</div></div>`);
+    ${card(`<h2>Recent exports</h2><div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${S.exportLog.map((x) => `<div class="li"><div class="grow"><b>${esc(x.who)}</b> exported ${esc(x.what)}<div class="sub" style="font-size:12px">${x.n} rows</div></div><span class="sub">${esc(fmtStamp(x.at))}</span></div>`).join('') || '<div class="li sub">No exports yet.</div>'}</div>`)}</div></div>`);
 }
 /* ---------------- masters (admin console) */
 /* Admin lists: project types, amenities, features, broker groups, size units. */
@@ -1926,15 +1935,17 @@ const MLISTS = [['projectTypes', 'Project types'], ['amenities', 'Amenities'], [
 function mastersView() {
   const tab = S.tab.masters || 'projectTypes'; const pend = S.mreq.filter((r) => r.status === 'Pending');
   const tabs = MLISTS.map((x) => [x[0], x[1] + (x[0] === 'requests' && pend.length ? ' (' + pend.length + ')' : '')]);
+  tabs.unshift(['templates', 'Template master']); // email / WhatsApp templates (template-screens.ts)
   let body;
-  if (tab === 'requests') body = `<div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${S.mreq.slice().reverse().map((r) => `<div class="li"><div class="grow"><b>${esc(r.value)}</b> <span class="sub">→ ${esc((MLISTS.find((x) => x[0] === r.list) || [0, r.list])[1])}</span><div class="sub" style="font-size:12px">Requested by ${esc(r.by)} · ${esc(dateTxt(r.at))}${r.note ? ' · ' + esc(r.note) : ''}</div></div>${r.status === 'Pending' ? btn('Approve', { k: 'ghost sm', a: `data-act="mreqDo" data-id="${r.id}" data-v="Approved"` }) + btn('Reject', { k: 'sec sm', a: `data-act="mreqDo" data-id="${r.id}" data-v="Rejected"` }) : badge(r.status, r.status === 'Approved' ? 'ok' : 'err')}</div>`).join('') || '<div class="li sub">No requests.</div>'}</div>`;
+  if (tab === 'templates') body = TPL.master();
+  else if (tab === 'requests') body = `<div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${S.mreq.slice().reverse().map((r) => `<div class="li"><div class="grow"><b>${esc(r.value)}</b> <span class="sub">→ ${esc((MLISTS.find((x) => x[0] === r.list) || [0, r.list])[1])}</span><div class="sub" style="font-size:12px">Requested by ${esc(r.by)} · ${esc(dateTxt(r.at))}${r.note ? ' · ' + esc(r.note) : ''}</div></div>${r.status === 'Pending' ? btn('Approve', { k: 'ghost sm', a: `data-act="mreqDo" data-id="${r.id}" data-v="Approved"` }) + btn('Reject', { k: 'sec sm', a: `data-act="mreqDo" data-id="${r.id}" data-v="Rejected"` }) : badge(r.status, r.status === 'Approved' ? 'ok' : 'err')}</div>`).join('') || '<div class="li sub">No requests.</div>'}</div>`;
   else {
     const isAm = tab === 'amenities'; const items = isAm ? S.amen.map((a) => a.label) : S.masters[tab]; const cnt = {}; items.forEach((x) => { const k = x.trim().toLowerCase(); cnt[k] = (cnt[k] || 0) + 1; });
     const dym = S.tab.mAdd ? didYouMean(S.tab.mAdd, items) : null;
     body = `<div class="head"><div class="inp grow" style="max-width:360px"><input id="f_tab_mAdd" data-f="tab.mAdd" data-render="1" value="${esc(S.tab.mAdd || '')}" placeholder="Add an item" aria-label="Add an item" autocomplete="off"></div>${btn('Add', { a: `data-act="mAdd" data-l="${tab}"` })}</div>${dym ? `<div class="note">${ico('info', 18)}<div>Did you mean <b>${esc(dym)}</b>? It is already in the list. ${btn('Add mine anyway', { k: 'sec sm', a: `data-act="mAdd" data-l="${tab}" data-force="1"` })}</div></div>` : ''}
     <div class="sub" style="font-size:12px">Rename by editing the text. Duplicates are flagged so you can clean them up.</div><div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${items.map((x, i) => `<div class="li"><div class="inp grow" style="max-width:420px"><input data-f="${isAm ? 'amen.' + i + '.label' : 'masters.' + tab + '.' + i}" value="${esc(x)}" aria-label="Item ${i + 1}"></div>${cnt[x.trim().toLowerCase()] > 1 ? badge('Duplicate', 'warn') : ''}${isAm ? `<span class="sub">${esc(S.amen[i].cat)}</span>` : ''}<div class="grow"></div>${btn('Remove', { k: 'sec sm', a: `data-act="mDel" data-l="${tab}" data-i="${i}"` })}</div>`).join('')}</div>`;
   }
-  return page('Masters', 'Your lists for project types, amenities, features, broker groups and size units.', '', `<div class="card flush">${tabsBar('masters', tabs, tab)}<div style="padding:16px 20px 20px">${body}</div></div>`);
+  return page('Masters', 'Your lists for project types, amenities, features, broker groups, size units and message templates.', '', `<div class="card flush">${tabsBar('masters', tabs, tab)}<div style="padding:16px 20px 20px">${body}</div></div>`);
 }
 /* ---------------- AI capture */
 /* Quick lead capture from free text / voice. */
@@ -1997,7 +2008,7 @@ function captureView() {
   const owner = !!(P && P.isProperty); const target = owner ? [['property', 'Property (draft)'], ['owner', 'Owner contact only']] : [['lead', 'Lead'], ['prospect', 'Prospect + requirement']];
   if (P && !target.some((x) => x[0] === C.target)) C.target = target[0][0];
   return page('AI capture', 'Say it or paste it — the CRM fills the form. You approve before anything is saved.', '',
-    `<div class="note">${ico('info', 18)}<div>AI capture is a paid add-on. Two AI steps run in order: one fills the fields, a second checks them. Everything lands in a preview for you to edit and approve.</div></div>
+    `<div class="note">${ico('info', 18)}<div>AI capture is a paid add-on. Two AI steps run in order: one fills the fields, a second checks them. Everything lands in a preview for you to edit and approve. <b>AI can make mistakes: check names, numbers, areas and prices before you save.</b></div></div>
     <div class="grid2"><div class="stack">${card(`<div class="chips">${sr.map((x) => chip(x[1], C.src === x[0], `data-act="capSrc" data-v="${x[0]}"`)).join('')}</div>${input}
       <div class="fld"><span class="l">Text</span><textarea id="f_cap_text" data-f="cap.text" rows="5" placeholder="e.g. Santosh Saraf looking for 200 sq ft office in Sector V, budget 40 thousand per month">${esc(C.text)}</textarea></div>
       <div class="chips"><span class="sub" style="font-size:12px">Try:</span>${CAP_SAMPLES.map((x, i) => `<button type="button" class="chip" data-act="capSample" data-i="${i}">${esc(x.slice(0, 34))}…</button>`).join('')}</div><div>${btn('Understand', { i: 'match', a: 'data-act="capRun"' })}</div>`)}</div>
@@ -2023,9 +2034,10 @@ function settingsView() {
   return page('Settings', 'Organisation, region, integrations and preferences', '',
     `<div class="grid2"><div class="stack">${card(`<h2>Organisation</h2><div class="row">${fld('Business name', 'org.name')}${fld('RERA number', 'org.rera')}</div><div class="row">${fld('GSTIN (for invoices)', 'org.gstin', { ph: 'Optional' })}${fld('Business type', 'org.persona', { opts: [['mixed', 'Primary and secondary sales'], ['primary', 'Mainly primary (builder inventory)'], ['secondary', 'Mainly secondary (resale / rental)']], hint: 'Secondary teams don’t see builder charges' })}</div>${fld('Bank details for invoices', 'org.bank', { rows: 2, ph: 'Account name, bank, account no., IFSC' })}`)}
     ${card(`<h2>Region</h2><div class="row">${fld('Country', 'org.country', { opts: ['India'] })}${fld('State', 'org.state', { opts: INDIAN_STATES })}</div><div class="row">${fld('City', 'org.city')}${fld('Currency', 'org.cur', { opts: [['INR', '₹ Indian rupee (INR)']] })}</div><div class="sub" style="font-size:12px">Amounts show in rupees, lakh and crore. Pincodes fill the city and state in address forms.</div>`)}
-    ${card(`<h2>Data protection</h2><div class="sub" style="font-size:12px">Phone numbers stay masked until you reveal them, one record at a time, and are never included in exports. Every reveal is logged here.</div><div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${S.viewLog.slice(0, 30).map((v) => `<div class="li"><div class="grow">Viewed ${esc(v.what.toLowerCase())}<div class="sub" style="font-size:12px">${esc(v.rec)}</div></div><span class="sub">${esc(fmtStamp(v.at))}</span></div>`).join('') || '<div class="li sub">Nothing yet.</div>'}</div>`)}
+    ${card(`<h2>Data protection</h2><div class="sub" style="font-size:12px">Phone numbers stay masked until you reveal them, one record at a time, and are never included in exports. Every reveal is logged here.</div><div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${S.viewLog.map((v) => `<div class="li"><div class="grow">Viewed ${esc(v.what.toLowerCase())}<div class="sub" style="font-size:12px">${esc(v.rec)}</div></div><span class="sub">${esc(fmtStamp(v.at))}</span></div>`).join('') || '<div class="li sub">Nothing yet.</div>'}</div>`)}
     ${card(`<h2>Portal integrations</h2><div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${[['magicbricks', 'Magicbricks'], ['99acres', '99acres'], ['housing', 'Housing.com'], ['nobroker', 'NoBroker']].map((x) => `<div class="li"><div class="grow"><b>${x[1]}</b><div class="sub">${O.portals[x[0]] ? 'Connected — leads flow into the inbox' : 'Not connected'}</div></div>${btn(O.portals[x[0]] ? 'Manage' : 'Connect', { k: O.portals[x[0]] ? 'sec sm' : 'ghost sm', a: `data-act="portalTog" data-id="${x[0]}"` })}</div>`).join('')}</div>`)}</div>
     <div class="stack">${card(`<h2>Planned integrations</h2><div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${[['WhatsApp Business API', 'Send and receive on the official API — one-time setup of about ₹35,000, billed by your provider.'], ['Call-recording platform', 'Pull call recordings in so AI capture can turn calls into leads.'], ['AI capture add-on', 'Voice, call and screenshot capture using low-cost models. Paid add-on.']].map((x) => `<div class="li"><div class="grow"><b>${x[0]}</b><div class="sub" style="font-size:12px">${x[1]}</div></div>${badge('Planned')}</div>`).join('')}</div>`)}
+    ${adm ? card(`<h2>Default photo</h2><div class="sub" style="font-size:12px">Shown on projects and properties that have no photo of their own.</div>${coverBox('org:default', 140, 220, '')}<div class="chips"><label class="btn ghost sm" style="cursor:pointer">${ico('upload', 16)}${filesOf('org:default').length ? 'Change photo' : 'Upload photo'}<input type="file" hidden data-upload="org:default" data-cat="Photos" accept="image/*"></label>${filesOf('org:default').length ? btn('Remove', { k: 'sec sm', a: 'data-act="defPhotoRm"' }) : ''}</div>`) : ''}
     ${card(`<h2>Appearance</h2><div class="seg" style="align-self:flex-start">${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map((x) => `<button type="button" class="${th === x[0] ? 'on' : ''}" data-act="theme" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>`)}
     ${card(`<h2>Notifications</h2>${[['New leads', 'leads'], ['Visit reminders', 'visits'], ['Follow-up reminders', 'fus'], ['Deal updates', 'deals'], ['Matching alerts on new properties', 'match']].map((x) => chk(O.notif[x[1]], x[0], `data-act="notifTog" data-k="${x[1]}"`)).join('')}`)}
     ${card(`<h2>Access &amp; approvals</h2>${chk(!!O.exportApproval, 'Staff need approval before exporting data', adm ? 'data-act="exportApprovalTog"' : 'disabled')}<div class="sub" style="font-size:12px">When on, people without the “approve exports” permission send a request that an Admin or Manager approves on the Export page.${adm ? '' : ' Only people with team access can change this.'}</div><div class="head" style="gap:8px;flex-wrap:wrap">${canR('team') ? btn('Team &amp; permissions', { k: 'sec sm', href: '#/team' }) : ''}${btn('My account', { k: 'sec sm', href: '#/account' })}</div>`)}
@@ -2065,7 +2077,7 @@ S.deals.forEach(initDeal); S.brok.forEach(initBrok);
 /* Modal dialogs. */
 /* ---- v4 modals */
 // WhatsApp number field with 'same as phone' tick.
-const waFld = (P, o) => `<div style="display:flex;align-items:center;gap:25px;flex-wrap:nowrap;white-space:nowrap">${chk(o.waSame!==false,'WhatsApp number is the same as the phone number',`data-act="togb" data-p="${P}.waSame"`)}${o.waSame===false?`<div style="min-width:370px">${fld('WhatsApp number',P+'.wa',{pre:'+91'})}</div>`:''}</div>`;function modalExtra0(m, wrap, cancel, D) {
+const waFld = (P, o) => `<div style="display:flex;align-items:center;gap:8px 25px;flex-wrap:wrap">${chk(o.waSame!==false,'WhatsApp number is the same as the phone number',`data-act="togb" data-p="${P}.waSame"`)}${o.waSame===false?`<div style="width:370px;max-width:100%">${fld('WhatsApp number',P+'.wa',{pre:'+91'})}</div>`:''}</div>`;function modalExtra0(m, wrap, cancel, D) {
   // The deal the open modal is about.
   const dealOf = () => S.deals.find((x) => x.id === m.id);
   // Pick the modal body by its type.
@@ -2161,7 +2173,7 @@ function modalHtml() {
     case 'waive': return wrap(m.k2 === 'Waived' ? 'Waive brokerage' : 'Write off brokerage', `<div class="note" style="background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn)">${ico('info', 18)}<div>${m.k2 === 'Waived' ? 'You will not collect the pending amount. It is kept on record.' : 'The pending amount is treated as unrecoverable. It is kept on record.'}</div></div>${fld('Reason', 'd.waive.reason', { rows: 3, ph: 'e.g. Goodwill for repeat client' })}`, cancel + btn(m.k2 === 'Waived' ? 'Waive' : 'Write off', { k: 'danger', a: `data-act="doWaive" data-id="${m.id}"` }));
     case 'party': return wrap('Add party', `${fld('Role', 'd.party.role', { opts: ['Lawyer', 'Bank contact', 'Associate broker', 'Witness', 'Other'] })}${fld('Name', 'd.party.name', { req: 1 })}${fld('Phone', 'd.party.phone', { pre: '+91' })}`, cancel + btn('Add party', { a: `data-act="doParty" data-id="${m.id}"` }));
     case 'preview': { const f = (S.files[m.scope] || [])[m.i]; if (!f) return ''; const ri = recInfo(m.scope) || { label: 'Draft record' };
-      return wrap(esc(f.name), (f.thumb || (isImg(f) && f.url) ? `<img src="${f.thumb || f.url}" alt="" style="max-width:100%;max-height:60vh;border-radius:8px;border:1px solid var(--line);align-self:center">` : `<div class="ph" style="height:220px;flex-direction:column">${fileIcon(f)}${f.sample ? 'Sample file — upload a real file to preview it here' : isImg(f) ? 'Image preview unavailable (file is over 3 MB)' : 'Preview for this file type is not available in the prototype'}</div>`) + kv([['Category', esc(f.cat)], ['Linked to', esc(ri.label)], ['Size', fmtSize(f.size)], ['Status', docStatusBadge(f.st)], ['Valid till', f.valid ? esc(dayLbl(parseISO(f.valid))) : '—'], ['Uploaded', esc(f.by) + ' · ' + esc(dayLbl(parseISO(f.at)))]]), btn('Close', { k: 'sec', a: 'data-act="closeModal"' }) + (f.url ? `<a class="btn ghost" href="${f.url}" target="_blank" rel="noopener">Open file</a>` : '') + (f.st !== 'Verified' ? btn('Mark verified', { a: `data-act="docVerify" data-scope="${m.scope}" data-i="${m.i}"` }) : ''), 640); }
+      return wrap(esc(f.name), '<div class="ps-view">' + (PHOTOS?.nav(m.scope, f) || "") + (f.thumb || (isImg(f) && f.url) ? `<img src="${f.url || f.thumb}" alt="" style="max-width:100%;max-height:60vh;border-radius:8px;border:1px solid var(--line);align-self:center">` : okAudio.test(f.name) && f.url ? `<audio controls src="${f.url}" style="width:100%"></audio>` : `<div class="ph" style="height:220px;flex-direction:column">${fileIcon(f)}${f.sample ? 'Sample file — upload a real file to preview it here' : isImg(f) ? (f.hasBlob ? 'Loading photo…' : 'The file is not on the server any more. Please upload it again.') : 'Preview for this file type is not available in the prototype'}</div>`) + '</div>' + kv([['Category', esc(f.cat)], ['Linked to', esc(ri.label)], ['Size', fmtSize(f.size)], ['Status', docStatusBadge(f.st)], ['Valid till', f.valid ? esc(dayLbl(parseISO(f.valid))) : '—'], ['Uploaded', esc(f.by) + ' · ' + esc(dayLbl(parseISO(f.at)))]]), btn('Close', { k: 'sec', a: 'data-act="closeModal"' }) + (f.url ? `<a class="btn ghost" href="${f.url}" target="_blank" rel="noopener">Open file</a>` : '') + (f.st !== 'Verified' ? btn('Mark verified', { a: `data-act="docVerify" data-scope="${m.scope}" data-i="${m.i}"` }) : ''), 640); }
     case 'importText': return wrap(esc(m.title), `<div class="sub">${esc(m.note)}</div><textarea id="copy_src" readonly rows="9" style="font-family:'IBM Plex Mono',monospace;font-size:12px" aria-label="${esc(m.title)}">${esc(m.text)}</textarea>`, btn('Copy', { k: 'ghost', a: 'data-act="copyText"' }) + btn('Close', { k: 'sec', a: 'data-act="closeModal"' }), 680);
     case 'notif': return wrap('Notifications', `<div class="list" style="margin:-20px">${[['New lead from 99acres', 'Sunita Agarwal · 2 BHK New Town', '#/leads/l1'], ['New match 92%', 'RS001 fits Priya Nair', '#/matches'], ['Visit tomorrow', 'VIS-3387 · 10:30 am', '#/visits/VIS-3387'], ['Payment due', 'DEAL-0142 · 30 Oct', '#/brokerage/DEAL-0142']].map((n) => `<a class="li" href="${n[2]}" data-act="closeModal"><div class="grow"><b>${n[0]}</b><div class="sub">${n[1]}</div></div></a>`).join('')}</div>`, btn('Notification settings', { k: 'ghost', href: '#/settings', a: '' }) + btn('Close', { k: 'sec', a: 'data-act="closeModal"' }), 480);
   }
@@ -2203,10 +2215,13 @@ function render0() {
   const R = parse(); const ae = document.activeElement as HTMLInputElement | null; const fid = ae && ae.id; const ss = ae && ae.selectionStart; const sy = window.scrollY;
   let html; const auth = ['upload'].includes(R.a);
   try { html = view(R); if (!auth) html = shell(R, html); else html += modalHtml(); } catch (e) { html = `<pre style="padding:24px;white-space:pre-wrap">${esc(e.stack || e)}</pre>`; }
+  const sideY = host.querySelector('.side')?.scrollTop || 0; // the menu keeps its own scroll position
   host.innerHTML = html;
+  if (sideY) { const side = host.querySelector('.side'); if (side) side.scrollTop = sideY; }
   try { const nv = NAV.find((n) => n[0] === R.a); document.title = (nv ? nv[1] : R.a === 'account' ? 'My account' : R.a === 'login' ? 'Sign in' : 'SquareFeets') + ' · SquareFeets Realty CRM'; } catch (e) { }
-  if (fid) { const el = document.getElementById(fid) as HTMLInputElement | null; if (el) { el.focus(); try { if (ss != null && el.setSelectionRange) el.setSelectionRange(ss, ss); } catch (e) { } } }
   try { document.querySelectorAll('table.tbl').forEach((t) => { const hs = [...t.querySelectorAll('thead th')].map((h) => h.textContent.trim()); t.querySelectorAll('tbody tr').forEach((r) => [...r.children].forEach((c, i) => { if (hs[i] && !c.hasAttribute('data-l')) c.setAttribute('data-l', hs[i]); })); }); } catch (e) { }
+  try { if (LISTS) LISTS.enhance(host); } catch (e) { console.error(e); }
+  if (fid) { const el = document.getElementById(fid) as HTMLInputElement | null; if (el) { el.focus(); try { if (ss != null && el.setSelectionRange) el.setSelectionRange(ss, ss); } catch (e) { } } }
   window.scrollTo(0, sy);
   if (S.errScroll) { S.errScroll = false; const fe = document.querySelector('.fld.err') as HTMLElement | null; if (fe && fe.scrollIntoView) fe.scrollIntoView({ block: 'center' }); const inp = (fe && fe.querySelector ? fe.querySelector('input,select,textarea') : null) as HTMLElement | null; if (inp) inp.focus(); }
   const mk = S.modal ? S.modal.t + ':' + (S.modal.id || S.modal.scope || '') : '';
@@ -2366,7 +2381,7 @@ const ACTS: Record<string, ActHandler> = {
   // Validate and save a requirement.
   saveReq() { const d = clone(S.d.req); if (!Number(d.max)) { fail({ 'd.req.max': 'Enter a maximum budget.' }); return; } const r = { id: 'REQ-' + (2037 + S.reqs.length), cid: d.cid, purpose: d.purpose, type: d.type, locs: d.locs, min: Number(d.min) || 0, max: Number(d.max), bhk: Number(d.bhk), area: (d.amin || d.amax) ? `${d.amin || '—'}–${d.amax || '—'} sq ft (${d.areaType.toLowerCase()})` : 'Any', parking: d.parking, timeline: d.timeline, status: 'Active', notes: d.notes }; S.reqs.push(r); S.tab.matchReq = r.id; S.f.matches = 'all'; S.toast = 'Requirement saved'; go('#/matches'); clearTimeout(toastTimer); toastTimer = setTimeout(() => { S.toast = ''; render(); }, 2200); },
   // Choose which requirement to view matches for.
-  mwPick(el) { S.tab.matchReq = el.dataset.id; S.mw = { q: '', open: false }; (document.activeElement as HTMLElement | null)?.blur(); render(); },
+  mwPick(el) { if (S.tab.matchReq !== el.dataset.id) S.tab.matchSel = []; S.tab.matchReq = el.dataset.id; S.mw = { q: '', open: false }; (document.activeElement as HTMLElement | null)?.blur(); render(); },
   setMatchReq(el) { S.tab.matchReq = el.dataset.id; S.f.matches = 'all'; if (el.dataset.go) go('#/matches'); },
   // Tick/untick a matched property for sharing.
   matchSel(el) { const a = S.tab.matchSel || []; const id = el.dataset.id; S.tab.matchSel = a.includes(id) ? a.filter((x) => x !== id) : a.concat(id); render(); },
@@ -2404,7 +2419,7 @@ const ACTS: Record<string, ActHandler> = {
   // Mark a follow-up done.
   fuDone(el) { S.fus.find((x) => x.id === el.dataset.id).done = true; render(); },
   // Snooze a follow-up.
-  fuSnooze(el) { const f = S.fus.find((x) => x.id === el.dataset.id); f.due = 'upcoming'; f.when = 'Tomorrow'; render(); },
+  fuSnooze(el) { const f = S.fus.find((x) => x.id === el.dataset.id); f.due = 'upcoming'; f.when = 'Tomorrow'; f.date = fuDay(1); render(); },
   /* deals */
   // Start a new deal.
   newDeal() { S.newMenuOpen = false; S.d.deal = newDeal(); go('#/deals/new'); },
@@ -2491,6 +2506,8 @@ const ACTS: Record<string, ActHandler> = {
   roleTog(el) { const r = S.roles[Number(el.dataset.r)][1]; const c = Number(el.dataset.c); r[c] = r[c] ? 0 : 1; render(); },
   // Toggle a portal setting.
   portalTog(el) { S.org.portals[el.dataset.id] = !S.org.portals[el.dataset.id]; render(); },
+  // Remove the default photo.
+  defPhotoRm() { S.files['org:default'] = []; toast('Default photo removed'); },
   // Toggle a notification preference.
   notifTog(el) { S.org.notif[el.dataset.k] = !S.org.notif[el.dataset.k]; render(); },
   
@@ -3058,7 +3075,7 @@ Object.assign(ACTS, {
     const d = clone(S.d.req); if (!Number(d.max)) { fail({ 'd.req.max': 'Enter a maximum budget.' }); return; }
     const k = reqKind(d); const res = k === 'flat' || k === 'house';
     const extra = []; if (d.furn && d.furn !== 'Any' && k !== 'plot') extra.push(d.furn); if (d.purpose === 'rent' && d.tenant !== 'Any' && res) extra.push(d.tenant); if (d.purpose === 'sale' && d.possession !== 'Any' && k !== 'plot') extra.push(d.possession); if (d.purpose === 'rent' && d.lease !== 'Any') extra.push(d.lease + ' lease'); if (d.pface && d.pface !== 'Any') extra.push(d.pface + ' facing'); if (k === 'plot') { if (d.wall !== 'Any') extra.push('Boundary wall: ' + d.wall); if (d.road) extra.push('Road ≥ ' + d.road + ' ft'); }
-    const r: any = { id: 'REQ-' + (2037 + S.reqs.length), cid: d.cid, purpose: d.purpose, type: d.type, csub: k === 'comm' ? d.csub : '', locs: d.locs, min: Number(d.min) || 0, max: Number(d.max), bhk: res ? Number(d.bhk) || 0 : 0, amin: Number(d.amin) || 0, amax: Number(d.amax) || 0, area: (d.amin || d.amax) ? `${d.amin || '—'}–${d.amax || '—'} sq ft` + (k === 'plot' ? ' (plot)' : ' (' + d.areaType.toLowerCase() + ')') : 'Any', parking: k === 'plot' ? '—' : d.parking, timeline: d.timeline, status: 'Active', notes: [extra.join(' · '), d.notes].filter(Boolean).join(' — '), fin: d.purpose === 'sale' ? d.fin : '', created: iso(today) };
+    const r: any = { id: 'REQ-' + (Math.max(2000, ...S.reqs.map((x) => Number(String(x.id).slice(4)) || 0)) + 1), cid: d.cid, purpose: d.purpose, type: d.type, csub: k === 'comm' ? d.csub : '', locs: d.locs, min: Number(d.min) || 0, max: Number(d.max), bhk: res ? Number(d.bhk) || 0 : 0, amin: Number(d.amin) || 0, amax: Number(d.amax) || 0, area: (d.amin || d.amax) ? `${d.amin || '—'}–${d.amax || '—'} sq ft` + (k === 'plot' ? ' (plot)' : ' (' + d.areaType.toLowerCase() + ')') : 'Any', parking: k === 'plot' ? '—' : d.parking, timeline: d.timeline, status: 'Active', notes: [extra.join(' · '), d.notes].filter(Boolean).join(' — '), fin: d.purpose === 'sale' ? d.fin : '', created: iso(today) };
     REQ_EXTRA.forEach((k) => { r[k] = d[k] === undefined ? '' : d[k]; }); if (!r.by) r.by = ME().name;
     S.reqs.push(r); S.tab.matchReq = r.id; S.toast = 'Requirement saved'; go('#/requirements/' + r.id); clearTimeout(toastTimer); toastTimer = setTimeout(() => { S.toast = ''; render(); }, 2200);
   },
@@ -3067,17 +3084,19 @@ Object.assign(ACTS, {
     const d = S.d.fu; const w = { today: ['today', 'Today'], tomorrow: ['upcoming', 'Tomorrow'], '3days': ['upcoming', 'In 3 days'], pick: ['upcoming', ''] }[d.when] || ['today', 'Today'];
     if (d.when === 'pick' && !d.date) { fail({ 'd.fu.date': 'Choose a date.' }); return; }
     if (d.kind === 'Visit' && !d.prop) { fail({ 'd.fu.prop': 'Choose the property for the visit.' }); return; }
-    if (d.kind === 'Email' && !String(d.subject || '').trim()) { fail({ 'd.fu.subject': 'Add a subject line.' }); return; }
+    const tpl = d.kind === 'Email' || d.kind === 'WhatsApp' ? d.tpl || '' : ''; const subj = d.kind === 'Email' ? String(d.subject || '').trim() : ''; // chosen template
+    if (d.kind === 'Email' && !subj) { fail({ 'd.fu.subject': 'Add a subject line.' }); return; }
     let when = d.when === 'pick' ? dayLbl(parseISO(d.date)) : w[1]; if (d.time && d.kind !== 'Email') when += ' · ' + d.time;
-    const pr = d.kind === 'Visit' ? propById(d.prop) : null; const note = (d.kind === 'Email' ? d.subject + (d.note ? ' — ' + d.note : '') : d.kind === 'Meeting' && d.place ? d.note + (d.note ? ' · ' : '') + 'At ' + d.place : d.note) || d.kind + ' follow-up';
-    S.fus.unshift({ id: 'f' + Date.now(), who: d.who, kind: d.kind, note: (pr ? pr.id + ' · ' : '') + note, due: d.when === 'today' ? 'today' : 'upcoming', when, p: d.p, done: false }); S.modal = null; toast('Follow-up added'); go('#/followups');
+    const pr = d.kind === 'Visit' ? propById(d.prop) : null; const note = (d.kind === 'Email' ? [subj, d.note].filter(Boolean).join(' — ') : d.kind === 'Meeting' && d.place ? d.note + (d.note ? ' · ' : '') + 'At ' + d.place : d.note) || (pr ? 'Visit follow-up' : ''); // no filler text when the note is left empty
+    S.fus.unshift({ id: 'f' + Date.now(), who: d.who, kind: d.kind, note: (pr ? pr.id + ' · ' : '') + note, due: d.when === 'today' ? 'today' : 'upcoming', when, date: d.when === 'pick' ? d.date : fuDay({ tomorrow: 1, '3days': 3 }[d.when] || 0), by: S.me, p: d.p, done: false, tpl, subject: subj, msg: tpl ? d.note || '' : '' }); S.modal = null; toast('Follow-up added'); go('#/followups');
   },
   // Validate and save a visit. (later version — overrides the earlier one above)
   saveVisit() {
     const d = S.d.visit; if (!d.props.length) { toast('Pick at least one property.'); return; } if (!d.date || !d.time) { toast('Choose a date and time.'); return; }
     if (d.mode === 'video' && !String(d.link || '').trim()) { fail({ 'd.visit.link': 'Add the video-call link or app (Meet, Zoom, WhatsApp video).' }); return; }
     if (d.mode !== 'video' && !String(d.meet || '').trim() && S.d.visit.needMeet) { fail({ 'd.visit.meet': 'Add a meeting point.' }); return; }
-    let n = Math.max(...S.visits.map((v) => Number(v.id.slice(4)))); d.props.forEach((pid, i) => { const v = { id: 'VIS-' + (n + 1 + i), cid: d.cid, prop: pid, date: d.date, time: d.time, dur: d.mode === 'video' ? 30 : 45, status: 'Scheduled', agent: 'Anil Sharma', notes: d.mode === 'video' ? 'Video call · ' + d.link : (d.meet ? 'Meet at ' + d.meet : ''), mode: d.mode, log: ['Visit scheduled' + (d.mode === 'video' ? ' (video call)' : '')] }; syncWhen(v); S.visits.push(v); });
+    if (!prosById(d.cid)) { toast('Add a prospect first.'); return; }
+    let n = Math.max(1000, ...S.visits.map((v) => Number(v.id.slice(4)) || 0)); d.props.forEach((pid, i) => { const v = { id: 'VIS-' + (n + 1 + i), cid: d.cid, prop: pid, date: d.date, time: d.time, dur: d.mode === 'video' ? 30 : 45, status: 'Scheduled', agent: ME().name, notes: d.mode === 'video' ? 'Video call · ' + d.link : (d.meet ? 'Meet at ' + d.meet : ''), mode: d.mode, log: ['Visit scheduled' + (d.mode === 'video' ? ' (video call)' : '')] }; syncWhen(v); S.visits.push(v); });
     S.cal.anchor = d.date; S.tab.visitView = S.tab.visitView || 'cal'; S.modal = null; toast(d.props.length + ' ' + (d.mode === 'video' ? 'video call' : 'visit') + (d.props.length > 1 ? 's' : '') + ' scheduled for ' + dayLbl(parseISO(d.date))); go('#/visits');
   },
   // Record a brokerage payment. (later version — overrides the earlier one above)
@@ -3115,16 +3134,17 @@ modalExtra = function (m, wrap, cancel, D) {
   switch (m.t) {
     case 'fu': {
       const f = D.fu; const k = f.kind; const who = [...S.prospects.map((c) => c.name), ...S.leads.map((l) => l.name)].filter((v, i, a) => a.indexOf(v) === i);
+      if (!who.includes(f.who)) { if (S.d.edit.fu && f.who) who.unshift(f.who); else f.who = who[0] || ''; } // the form must hold the name the dropdown shows
       const av = S.props.filter((p) => ['Available', 'On hold'].includes(p.status));
-      return wrap('Add follow-up', `${fld('Lead / Prospect', 'd.fu.who', { opts: who })}<div class="fld"><span class="l">Type</span>${chipSet('d.fu.kind', ['Call', 'WhatsApp', 'Visit', 'Email', 'Meeting'], k)}</div>
+      return wrap('Add follow-up', `${fld('Lead / Prospect', 'd.fu.who', { opts: who })}<div class="fld"><span class="l">Type</span>${chipSet('d.fu.kind', ['Call', 'WhatsApp', 'Visit', 'Email', 'Meeting'], k)}</div>${'' /* Template option hidden for now. To bring it back, replace this with: ${TPL.picker(f)} */}
         ${k === 'Visit' ? fld('Property to visit', 'd.fu.prop', { req: 1, opts: [['', 'Choose a property…'], ...av.map((p) => [p.id, propLabel(p)])], hint: 'Schedule the visit itself from Visits — this is the reminder to confirm it' }) : ''}
         ${k === 'Email' ? fld('Subject', 'd.fu.subject', { req: 1, ph: 'e.g. Brochure and price list' }) : ''}${k === 'Meeting' ? fld('Place or link', 'd.fu.place', { ph: 'Office, site, or meeting link' }) : ''}
         <div class="fld"><span class="l">For</span>${purposeSet('d.fu.p', f.p)}</div><div class="fld"><span class="l">When</span>${chipSet('d.fu.when', [['today', 'Today'], ['tomorrow', 'Tomorrow'], ['3days', 'In 3 days'], ['pick', 'Pick a date']], f.when)}</div>
         ${f.when === 'pick' || k !== 'Email' ? `<div class="row">${f.when === 'pick' ? fld('Date', 'd.fu.date', { type: 'date', req: 1 }) : ''}${k !== 'Email' ? fld('Time (optional)', 'd.fu.time', { type: 'time' }) : ''}</div>` : ''}
-        <div class="fld"><span class="l">Priority</span>${chipSet('d.fu.pri', ['Low', 'Normal', 'High'], f.pri)}</div>${fld('Note', 'd.fu.note', { rows: 3, ph: k === 'Call' ? 'What to discuss on the call' : k === 'WhatsApp' ? 'What to send (brochure, listing, location pin…)' : k === 'Visit' ? 'e.g. Confirm visit and share parking details' : k === 'Email' ? 'Anything to include in the email' : 'Agenda' })}`, cancel + btn('Save follow-up', { a: 'data-act="saveFu"' }));
+        <div class="fld"><span class="l">Priority</span>${chipSet('d.fu.pri', ['Low', 'Normal', 'High'], f.pri)}</div>${fld('Note' /* with templates: f.tpl && k === 'Email' ? 'Email body' : f.tpl && k === 'WhatsApp' ? 'WhatsApp text' : 'Note' */, 'd.fu.note', { rows: 3 })}`, cancel + btn('Save follow-up', { a: 'data-act="saveFu"' }));
     }
     case 'visit': {
-      const v = D.visit; const av = S.props.filter((p) => ['Available', 'On hold'].includes(p.status)); const c = prosById(v.cid); const video = v.mode === 'video';
+      const v = D.visit; if (!prosById(v.cid)) v.cid = (S.prospects[0] || {}).id || ''; v.props = v.props.filter((id) => propById(id)); const av = S.props.filter((p) => ['Available', 'On hold'].includes(p.status)); const c = prosById(v.cid); const video = v.mode === 'video';
       const clash = S.visits.filter((x) => x.date === v.date && x.time === v.time && x.status !== 'Cancelled');
       return wrap('Schedule visit', `${fld('Prospect', 'd.visit.cid', { opts: S.prospects.map((x) => [x.id, x.name]), rer: 1 })}${c && c.nri && !video ? `<div class="note">${ico('info', 18)}<div>${esc(c.name)} is an NRI — a video call may suit better.</div></div>` : ''}
         <div class="fld"><span class="l">How will they see it?</span>${chipSet('d.visit.mode', [['site', 'On-site visit'], ['video', 'Video call']], video ? 'video' : 'site')}</div>
@@ -3212,7 +3232,7 @@ _doc.addEventListener('drop', (e) => { const z = e.target.closest && e.target.cl
 // Focus handler: opens the location / amenity suggestion lists when their input gets focus.
 _doc.addEventListener('focusin', (e) => { const f = e.target.dataset && e.target.dataset.focus; if (f === 'loc' && !S.loc.focus) { S.loc.focus = true; render(); } if (f === 'mw' && !S.mw.open) { S.mw = { q: '', open: true }; render(); } if (f === 'pq' && !S.pq.open) { S.pq.open = true; render(); } });
 // Keyboard: '/' focuses global search, Escape closes modals and pop-ups.
-_doc.addEventListener('keydown', (e) => { if (S.mw.open && (e.key === 'Escape' || e.key === 'Enter' || e.key === 'Tab')) { const first = e.key === 'Enter' ? document.querySelector<HTMLElement>('[data-act="mwPick"]') : null; if (first) S.tab.matchReq = first.dataset.id; S.mw = { q: '', open: false }; if (e.key !== 'Tab') { e.preventDefault(); (e.target as HTMLElement).blur(); } render(); return; } if (e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target.tagName || '')) && !S.modal) { const g = document.getElementById('gs'); if (g) { e.preventDefault(); g.focus(); } } if (e.key === 'Escape') { if (S.modal) { S.modal = null; render(); } else if (S.newMenuOpen || S.pq.open) { S.newMenuOpen = false; S.pq.open = false; render(); } } });
+_doc.addEventListener('keydown', (e) => { if (S.mw.open && (e.key === 'Escape' || e.key === 'Enter' || e.key === 'Tab')) { const first = e.key === 'Enter' ? document.querySelector<HTMLElement>('[data-act="mwPick"]') : null; if (first) { if (S.tab.matchReq !== first.dataset.id) S.tab.matchSel = []; S.tab.matchReq = first.dataset.id; } S.mw = { q: '', open: false }; if (e.key !== 'Tab') { e.preventDefault(); (e.target as HTMLElement).blur(); } render(); return; } if (e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target.tagName || '')) && !S.modal) { const g = document.getElementById('gs'); if (g) { e.preventDefault(); g.focus(); } } if (e.key === 'Escape') { if (S.modal) { S.modal = null; render(); } else if (S.newMenuOpen || S.pq.open) { S.newMenuOpen = false; S.pq.open = false; render(); } } });
 // Browser back/forward buttons: re-render for the new URL.
 _win.addEventListener('popstate', () => { S.nav = false; S.newMenuOpen = false; S.err = {}; render(); window.scrollTo(0, 0); });
 
@@ -3436,14 +3456,14 @@ function importView() {
     const kinds = Object.keys(IMP_INFO).map((k) => `<button type="button" class="card" data-act="impKind" data-v="${k}" style="text-align:left;gap:4px;border:${I.kind === k ? '2px solid var(--p)' : '1px solid var(--line)'};background:${I.kind === k ? 'var(--p-soft)' : 'var(--surface)'};padding:16px"><div class="head"><b style="font-size:16px">${IMP_INFO[k].title}</b><div class="grow"></div>${I.kind === k ? badge('Selected', 'blue') : ''}</div><span class="sub">${IMP_INFO[k].desc}</span><span class="sub" style="font-size:12px">Needs: ${IMP_INFO[k].need}</span></button>`).join('');
     const o = I.opts;
     const optHtml = I.kind === 'properties' ? `<div class="row">${fld('If there is no Purpose column, treat rows as', 'imp.opts.defaultPurpose', { opts: [['sale', 'Sale'], ['rent', 'Rent/Lease']], rer: 1 })}${fld('Default source', 'imp.opts.source', { opts: ['Import', 'Owner', 'Broker', 'Developer', 'Portal', 'Referral'] })}</div>${chk(o.createProjects, 'Create projects that are not in my list yet', 'data-act="togb" data-p="imp.opts.createProjects"')}` : `<div class="row">${fld('Default source', 'imp.opts.source', { opts: ['Import', '99acres', 'Magicbricks', 'Housing.com', 'Direct Reference', 'Friend & Family', 'Own website'] })}</div>`;
-    const hist = S.imports.length ? card(`<h2>Recent imports</h2><div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${S.imports.slice(0, 6).map((h) => `<div class="li"><div class="grow"><b>${esc(h.file)}</b><div class="sub" style="font-size:12px">${IMP_INFO[h.kind].title} · ${esc(dayLbl(parseISO(h.at)))} · ${h.counts.imported} added · ${h.counts.merged} merged · ${h.counts.skipped + h.counts.errors} skipped</div></div>${h.undone ? badge('Undone') : btn('Undo import', { k: 'sec sm', a: `data-act="impUndo" data-id="${h.id}"` })}</div>`).join('')}</div>`) : '';
+    const hist = S.imports.length ? card(`<h2>Recent imports</h2><div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${S.imports.map((h) => `<div class="li"><div class="grow"><b>${esc(h.file)}</b><div class="sub" style="font-size:12px">${IMP_INFO[h.kind].title} · ${esc(dayLbl(parseISO(h.at)))} · ${h.counts.imported} added · ${h.counts.merged} merged · ${h.counts.skipped + h.counts.errors} skipped</div></div>${h.undone ? badge('Undone') : btn('Undo import', { k: 'sec sm', a: `data-act="impUndo" data-id="${h.id}"` })}</div>`).join('')}</div>`) : '';
     body = `<div class="row" style="gap:12px">${kinds}</div>${card(`<h2>Add your file</h2><div class="grid2"><div class="stack"><label class="dz" data-idrop="1">${ico('upload', 26)}<div><b>Drag &amp; drop your file here</b> or <span style="color:var(--p);font-weight:600">choose a file</span></div><div class="sub" style="font-size:12px">.csv · .tsv · .xlsx — up to 8 MB, first 5,000 rows</div><input type="file" hidden data-import-file="1" accept=".csv,.tsv,.txt,.xlsx,.xls"></label><div class="fld"><span class="l">…or paste rows copied from Excel or Google Sheets</span><textarea id="imp_paste" data-f="imp.paste" rows="4" placeholder="Name&#9;Mobile&#9;City&#10;Arjun Mehta&#9;98301 22334&#9;Kolkata" aria-label="Paste rows">${esc(I.paste)}</textarea></div><div class="chips">${btn('Use pasted rows', { k: 'ghost', a: 'data-act="impPaste"' })}${btn('Try with sample data', { k: 'sec', a: 'data-act="impSample"' })}${btn('Show template', { k: 'sec', a: 'data-act="impTemplate"' })}</div></div>
       <div class="stack"><div class="card" style="background:var(--bg);gap:8px"><b>Before you start</b><div class="sub" style="font-size:13px">• The first row should be column names.<br>• Mobile numbers can be 10 digits, with +91, or with spaces.<br>• Prices can be like ₹1.2 Cr, 85 L or 8500000.<br>• Extra columns are ignored. You match columns in the next step.<br>• Rows that look like duplicates are flagged before anything is added.</div></div><div class="card" style="background:var(--bg);gap:8px"><b>Options</b>${optHtml}</div></div></div>`)}${hist}`;
   } else if (I.step === 1) {
     const { headers, data } = impTable(); const idx = impFieldIndex(); const miss = impMissing(); const used = {};
     const opts = [['', 'Don’t import this column']].concat(IMP_FIELDS[I.kind].map((f) => [f[0], f[1] + (f[2] ? ' *' : '')]));
     const rowsH = headers.map((h, ci) => { const f = I.map[ci] || ''; const dupF = f && used[f]; if (f) used[f] = 1; const sample = data.slice(0, 3).map((r) => r[ci]).filter(Boolean); return `<tr><td><b>${esc(h)}</b></td><td class="sub" style="max-width:280px;font-size:12px">${sample.map((s) => `<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s)}</div>`).join('') || '—'}</td><td style="min-width:260px">${fld('', 'imp.map.' + ci, { opts, rer: 1, aria: 'Map column ' + h })}</td><td>${f ? (dupF ? badge('Already used', 'warn') : badge('Matched', 'ok')) : badge('Ignored')}</td></tr>`; }).join('');
-    body = `${card(`<div class="head"><h2>Match your columns</h2><div class="grow"></div>${badge(esc(I.file))}${badge(data.length + ' rows')}</div>${miss.length ? `<div class="note" style="background:var(--err-soft);border-color:var(--err);color:var(--err)">${ico('info', 18)}<div>Still needed: ${esc(miss.join(', '))}. Pick a column for each below.</div></div>` : `<div class="note ok">${ico('check', 18)}<div>All required fields are matched. Anything you leave as “Don’t import” is skipped.</div></div>`}${chk(I.opts.header, 'First row contains column names', 'data-act="impHeader"')}<div class="scroll-x"><table class="tbl"><thead><tr><th>Your column</th><th>Sample values</th><th>Goes into</th><th></th></tr></thead><tbody>${rowsH}</tbody></table></div><div class="head" style="border-top:1px solid var(--line);padding-top:14px">${btn('Back', { k: 'sec', a: 'data-act="impStep" data-v="0"' })}<div class="grow"></div>${btn('Check my data', { a: 'data-act="impStep" data-v="2"', c: miss.length ? '' : '' })}</div>`)}`;
+    body = `${card(`<div class="head"><h2>Match your columns</h2><div class="grow"></div>${badge(esc(I.file))}${badge(data.length + ' rows')}</div>${miss.length ? `<div class="note" style="background:var(--err-soft);border-color:var(--err);color:var(--err)">${ico('info', 18)}<div>Still needed: ${esc(miss.join(', '))}. Pick a column for each below.</div></div>` : `<div class="note ok">${ico('check', 18)}<div>All required fields are matched. Anything you leave as “Don’t import” is skipped.</div></div>`}${chk(I.opts.header, 'First row contains column names', 'data-act="impHeader"')}<div class="scroll-x"><table class="tbl" data-plain="1"><thead><tr><th>Your column</th><th>Sample values</th><th>Goes into</th><th></th></tr></thead><tbody>${rowsH}</tbody></table></div><div class="head" style="border-top:1px solid var(--line);padding-top:14px">${btn('Back', { k: 'sec', a: 'data-act="impStep" data-v="0"' })}<div class="grow"></div>${btn('Check my data', { a: 'data-act="impStep" data-v="2"', c: miss.length ? '' : '' })}</div>`)}`;
   } else if (I.step === 2) {
     const rows = impAnalyze(); const cnt = (s) => rows.filter((r) => r.status === s).length; const f = I.filter;
     const eff = rows.map((r) => impAction(r)); const willAdd = rows.filter((r, i) => r.status !== 'error' && eff[i] === 'import').length; const willMerge = rows.filter((r, i) => r.status !== 'error' && eff[i] === 'merge').length;
@@ -3623,8 +3643,9 @@ const EDIT_LOAD = {
   visit(v) { S.d.visit = { cid: v.cid, props: [v.prop], date: v.date, time: v.time, mode: v.mode || 'site', link: v.mode === 'video' ? String(v.notes || '').replace(/^Video call · /, '') : '', meet: String(v.notes || '').startsWith('Meet at ') ? v.notes.slice(8) : '', remind: 'WhatsApp', pin: true }; S.modal = { t: 'visit' }; },
   // Summary text for a follow-up.
   fu(f) {
-    const m = String(f.note || '').match(/^([A-Z]{2}\d{3}) · (.*)$/); const prop = f.kind === 'Visit' && m ? m[1] : ''; const note = prop ? m[2] : f.note || '';
-    S.d.fu = Object.assign(newFu(), { who: f.who, kind: f.kind, p: f.p || 'sale', pri: f.pri || 'Normal', note, prop, when: 'keep', date: '', time: '' }); S.modal = { t: 'fu' };
+    const m = String(f.note || '').match(/^([A-Z]{2}\d{3}) · (.*)$/); const prop = f.kind === 'Visit' && m ? m[1] : ''; const full = prop ? m[2] : f.note || ''; const sj = f.kind === 'Email' ? f.subject || '' : '';
+    const note = full === f.kind + ' follow-up' || (sj && full === sj) ? '' : sj && full.startsWith(sj + ' — ') ? full.slice(sj.length + 3) : full; // email notes are stored as "subject — note"
+    S.d.fu = Object.assign(newFu(), { who: f.who, kind: f.kind, p: f.p || 'sale', pri: f.pri || 'Normal', note, prop, tpl: f.tpl || '', tplKey: f.kind + ':' + (f.tpl || ''), subject: sj, when: 'keep', date: '', time: fuTimeIn(f.when) }); S.modal = { t: 'fu' };
   },
 };
 
@@ -3676,9 +3697,10 @@ const SAVE_MERGE = {
   },
   saveFu: (orig) => function () {
     const id = S.d.edit.fu; if (!id) return orig.apply(this, arguments);
-    const keep = S.d.fu.when === 'keep'; const n0 = S.fus.length; orig.apply(this, arguments); if (S.fus.length === n0) return;
+    const keep = S.d.fu.when === 'keep'; const n0 = S.fus.length; const tm = S.d.fu.time || ''; orig.apply(this, arguments); if (S.fus.length === n0) return;
     const nw = S.fus.shift(); const f = S.fus.find((x) => x.id === id); if (!f) return;
-    Object.assign(f, { who: nw.who, kind: nw.kind, note: nw.note, p: nw.p, pri: S.d.fu.pri }); if (!keep) Object.assign(f, { due: nw.due, when: nw.when });
+    Object.assign(f, { who: nw.who, kind: nw.kind, note: nw.note, p: nw.p, pri: S.d.fu.pri, tpl: nw.tpl, subject: nw.subject, msg: nw.msg }); if (!keep) Object.assign(f, { due: nw.due, when: nw.when, date: nw.date });
+    else if (nw.kind !== 'Email' && tm !== fuTimeIn(f.when)) { const day = String(f.when || '').replace(/\s*·?\s*\d{1,2}:\d{2}(?:\s*[ap]m)?\s*$/i, ''); f.when = [day, tm].filter(Boolean).join(' · ') || 'Today'; } // same day, new time
     S.d.edit.fu = null; S.d.fu = newFu(); toast('Follow-up updated'); go('#/followups');
   },
 };
@@ -3765,7 +3787,7 @@ modalExtra = function (m, wrap, cancel, D) {
     html = html.split('aria-label="' + T[0] + '"').join('aria-label="' + T[1] + '"').split('<div class="mh">' + T[0] + '</div>').join('<div class="mh">' + T[1] + '</div>');
     if (ek === 'prospect') html = html.replace(/<button[^>]*data-act="saveProspect" data-(req|prop)="1"[^>]*>.*?<\/button>/g, '');
     if (ek === 'visit') html = html.replace('>Confirm<', '>Save changes<');
-    if (ek === 'fu') { const f = S.fus.find((x) => x.id === S.d.edit.fu); if (f && D.fu.when === 'keep') html = html.replace('<div class="mb">', `<div class="mb"><div class="note">${ico('clock', 18)}<div>Currently due: <b>${esc(f.when)}</b>. Pick a new time below only if it changes.</div></div>`); }
+    if (ek === 'fu') { const f = S.fus.find((x) => x.id === S.d.edit.fu); if (f && D.fu.when === 'keep') html = html.replace('<div class="mb">', `<div class="mb"><div class="note">${ico('clock', 18)}<div>Currently due: <b>${esc(fuLabel(f))}</b>. Pick a new time below only if it changes.</div></div>`); }
   }
   return html;
 };
@@ -3800,7 +3822,7 @@ function teamView() {
   const adm = canW('team'); const own = isOwner(); const meName = ME().name;
   const members = S.team.filter((t) => !(S.q.team || '').trim() || kw(hay(t), S.q.team)).map((t) => {
     const isO = t.role === 'Owner'; const locked = isO && !own; const off = t.status === 'Disabled' || t.status === 'Inactive'; const n = esc(t.name);
-    const contact = [t.email, t.phone && phoneIn(t.phone) ? t.phone : ''].filter(Boolean).map(esc).join(' · ') || '—';
+    const contact = esc(t.email || '') || '—';
     const acts = adm && !locked ? [
       btn('Edit', { k: 'ghost sm', a: `data-act="editMember" data-n="${n}"` }),
       btn(t.status === 'Invited' || !t.email ? 'Set password' : 'Reset password', { k: 'ghost sm', a: `data-act="setPw" data-n="${n}"` }),
@@ -3819,11 +3841,11 @@ function teamView() {
   const actRows = S.perms.act.map(([k, label, flags]) => `<tr><td><b>${esc(label)}</b></td>${ROLES.map((r, c) => `<td>${own ? chk(!!flags[c], '', `data-act="permAct" data-k="${k}" data-c="${c}" aria-label="${esc(label + ' — ' + r)}"`) : (flags[c] ? badge('Allowed', 'ok') : badge('Not allowed'))}</td>`).join('')}</tr>`).join('');
   const act = adm ? btn('Add member', { i: 'plus', a: 'data-act="addMember"' }) : '';
   return page('Team', S.team.length + ' member' + (S.team.length === 1 ? '' : 's') + ' · who can sign in and what they can do', act,
-    `<div class="stack">${card(`<h2>Members</h2><div class="scroll-x"><table class="tbl"><thead><tr><th>Name</th><th>Role</th><th>Contact</th><th>Phone numbers</th><th>Status</th><th>Last sign-in</th><th>Actions</th></tr></thead><tbody>${members}</tbody></table></div>
+    `<div class="stack">${card(`<h2>Members</h2><div class="scroll-x"><table class="tbl"><thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Phone numbers</th><th>Status</th><th>Last sign-in</th><th>Actions</th></tr></thead><tbody>${members}</tbody></table></div>
       <div class="sub" style="font-size:12px">New members sign in with their email and the password you set. “Deactivate” blocks sign-in but keeps their records; “Remove” deletes the sign-in. “Full numbers” lets that person see unmasked phone numbers.</div>`, 'flush')}
     ${card(`<div class="head"><h2>Roles &amp; permissions</h2><div class="grow"></div>${own ? '' : badge('View only')}</div><div class="sub" style="font-size:12px">The owner always has full access. ${own ? 'Changes save automatically and apply to each person the next time they load the CRM.' : 'Only the owner can change these settings.'}</div>
-      <div class="scroll-x"><table class="tbl"><thead><tr><th>Module</th>${roleHead}</tr></thead><tbody>${modRows}</tbody></table></div>`, 'flush')}
-    ${card(`<h2>Special permissions</h2><div class="scroll-x"><table class="tbl"><thead><tr><th>Permission</th>${roleHead}</tr></thead><tbody>${actRows}</tbody></table></div>`, 'flush')}
+      <div class="scroll-x"><table class="tbl" data-plain="1"><thead><tr><th>Module</th>${roleHead}</tr></thead><tbody>${modRows}</tbody></table></div>`, 'flush')}
+    ${card(`<h2>Special permissions</h2><div class="scroll-x"><table class="tbl" data-plain="1"><thead><tr><th>Permission</th>${roleHead}</tr></thead><tbody>${actRows}</tbody></table></div>`, 'flush')}
     ${card(`<h2>Recent activity</h2><div class="list" style="margin:0 calc(var(--pad)*-1) calc(var(--pad)*-1)">${(S.audit || []).map((a) => `<div class="li"><div class="grow">${auditLine(a)}</div><span class="sub">${esc(fmtStamp(a.at))}</span></div>`).join('') || '<div class="li sub">Nothing recorded yet. Team changes, password resets and export decisions appear here.</div>'}</div>`)}</div>`);
 }
 // One readable sentence for an audit-log entry (everything escaped).
@@ -3910,7 +3932,6 @@ function notifHints() {
     S.leads.filter((l) => l.stage === 'Lead').slice(0, 3).forEach((l) => it.push(['New lead · ' + l.name, l.source || '', '#/leads/' + l.id]));
     S.alerts.filter((a) => !a.seen).slice(0, 3).forEach((a) => it.push(['New property match', a.prop + ' fits ' + a.req, '#/matches']));
     S.visits.filter((v) => (v.date === td || v.date === tm) && !['Cancelled', 'Completed'].includes(v.status)).slice(0, 4).forEach((v) => it.push(['Visit ' + (v.date === td ? 'today' : 'tomorrow'), v.id + ' · ' + fmt12(v.time), '#/visits/' + v.id]));
-    { const n = S.fus.filter((f) => !f.done && f.due === 'today').length; if (n) it.push(['Follow-ups due today', n + ' open', '#/followups']); }
     if (canA('approveExports')) { const n = S.exportReq.filter((r) => r.status === 'Pending').length; if (n) it.push(['Export requests waiting', n + ' to review', '#/export']); }
     if (canA('masters')) { const n = S.mreq.filter((r) => r.status === 'Pending').length; if (n) it.push(['Change requests waiting', n + ' for the masters lists', '#/masters']); }
   return it;
@@ -3953,7 +3974,7 @@ const sendDocs = (m: Rec) => sendPicked(m).flatMap((pid) => filesOf('prop:' + pi
 // What the browser sends to POST /api/share/matches: ids only. The server reads the properties, client and files from the database.
 function shareBody(m: Rec, r: Rec, t: Rec, channel: string) {
   return { channel, prospectId: t.isLead ? undefined : t.p.id, leadId: t.isLead ? t.p.id : undefined, requirementId: t.isLead ? undefined : r.id, propertyIds: sendPicked(m),
-    documentIds: sendDocs(m).map((f: Rec) => f.id), note: String(S.d.send.note || '').trim() || undefined, subject: channel === 'email' ? String(S.d.send.subject || '').trim() || undefined : undefined, origin: location.origin };
+    documentIds: sendDocs(m).map((f: Rec) => f.id), note: S.d.send.tpl ? undefined : String(S.d.send.note || '').trim() || undefined, message: S.d.send.tpl ? String(S.d.send.text || '').trim() || undefined : undefined, subject: channel === 'email' ? String(S.d.send.subject || '').trim() || undefined : undefined, origin: location.origin };
 }
 // The 'Send to client' dialog: pick properties, check the message, send by WhatsApp, then confirm it was sent.
 function sendModal(m: Rec, wrap: (...a: any[]) => string, cancel: string) {
@@ -3973,8 +3994,8 @@ function sendModal(m: Rec, wrap: (...a: any[]) => string, cancel: string) {
   }
   const hidden = !canA('seeNumbers') || t.num.includes('•');
   // Email needs: the server set up, a saved email address on a prospect, and permission to see contact details.
-  const mailWhy = S.mailOk === false ? 'Email is not set up yet (the admin adds the email settings in Railway).' : t.isLead ? 'Convert this lead to a prospect with an email address to email them.' : !t.email ? t.name + ' has no email address saved.' : !canA('seeNumbers') ? 'Your role cannot see contact details.' : '';
-  const canMail = S.mailOk !== false && !mailWhy; const em = D.ch === 'email' && canMail;
+  const mailWhy = S.mailOk === false ? '' : t.isLead ? 'Convert this lead to a prospect with an email address to email them.' : !t.email ? t.name + ' has no email address saved.' : !canA('seeNumbers') ? 'Your role cannot see contact details.' : '';
+  const canMail = !mailWhy; const em = D.ch === 'email' && canMail;
   const subjDefault = picked.length + (picked.length === 1 ? ' home' : ' homes') + ' that match what you asked for';
   const introDefault = 'Based on what you told us (' + [reqSpec(r), r.locs.join(', '), sendBudget(r)].filter(Boolean).join(', ') + '), these are the best matches right now.';
   const props = ids.map((id) => { const p: Rec = propById(id); const ms = matchesFor(r).find((x) => x.p.id === id); if (!p) return ''; return chk(D.sel[id] !== false, `<b>${esc(p.title)}</b> <span class="sub">· ${esc(p.loc)} · ${fmtPrice(p)}</span>${ms ? ' ' + badge(ms.score + '%', 'ok') : ''}`, `data-act="sendPropTog" data-id="${id}"`); }).join('');
@@ -3986,11 +4007,11 @@ function sendModal(m: Rec, wrap: (...a: any[]) => string, cancel: string) {
     ${hidden ? `<div class="note" style="background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn)">${ico('info', 18)}<div>The number is hidden for your role. Reveal it from the client’s page or ask an admin before sending.</div></div>` : ''}
     <div class="fld"><span class="l">Properties to send (${picked.length} of ${ids.length})</span><div class="card" style="background:var(--bg);gap:2px">${props}</div></div>
     <div class="fld"><span class="l">Send by</span><div class="chips">${chip('WhatsApp', !em, 'data-act="setf" data-p="d.send.ch" data-v="wa"')}${chip('Email', em, canMail ? 'data-act="setf" data-p="d.send.ch" data-v="email"' : `data-act="toast" data-t="${esc(mailWhy)}"`)}</div>${!canMail ? `<small>${esc(mailWhy)}</small>` : ''}</div>
-    <div class="note ok">${ico('file', 18)}<div><b>One PDF of ${picked.length} propert${picked.length === 1 ? 'y' : 'ies'}</b>: price, size, amenities and why each one fits. ${em ? 'It is attached to the email together with the documents below.' : 'It goes as a link in the WhatsApp message (links do not expire), together with the documents below.'}</div></div>
-    ${em ? fld('Subject', 'd.send.subject', { ph: subjDefault }) : ''}${fld('Short note (optional)', 'd.send.note', { rows: 2, ph: 'e.g. Happy to arrange a visit this weekend', hint: em ? 'Shown at the top of the email.' : 'Added to the WhatsApp message.' })}${em ? `<div class="sub" style="font-size:12px">Goes to ${esc(t.email)}. Replies come to ${esc(S.me)}.</div>` : ''}
-    ${docs.length ? `<div class="card" style="background:var(--bg);gap:2px"><b>Documents to send with the PDF</b><div class="sub" style="font-size:12px;margin-bottom:4px">${em ? 'Attached to the email.' : 'Sent as links in the message.'} Only files marked Shareable are listed.</div>${docs.map((x) => chk(S.d.shareSel[x.f.id] !== false, esc(x.f.name) + ' <span class="sub">· ' + x.pid + '</span>', `data-act="shareDocTog" data-id="${x.f.id}"`)).join('')}</div>` : ''}
+    <div class="note ok">${ico('file', 18)}<div><b>One PDF of ${picked.length} propert${picked.length === 1 ? 'y' : 'ies'}</b>: price, size, amenities and why each one fits. ${em && S.mailOk !== false ? 'It is attached to the email together with the documents below.' : 'It goes as a link in the message (links do not expire), together with the documents below.'}</div></div>
+    ${TPL.sendFields(D, em)}${em && !D.tpl ? fld('Subject', 'd.send.subject', { ph: subjDefault }) : ''}${D.tpl ? '' : fld('Short note (optional)', 'd.send.note', { rows: 2, ph: 'e.g. Happy to arrange a visit this weekend', hint: em ? 'Shown at the top of the email.' : 'Added to the WhatsApp message.' })}${em && S.mailOk !== false ? `<div class="sub" style="font-size:12px">Goes to ${esc(t.email)}. Replies come to ${esc(S.me)}.</div>` : ''}
+    ${docs.length ? `<div class="card" style="background:var(--bg);gap:2px"><b>Documents to send with the PDF</b><div class="sub" style="font-size:12px;margin-bottom:4px">${em && S.mailOk !== false ? 'Attached to the email.' : 'Sent as links in the message.'} Only files marked Shareable are listed.</div>${docs.map((x) => chk(S.d.shareSel[x.f.id] !== false, esc(x.f.name) + ' <span class="sub">· ' + x.pid + '</span>', `data-act="shareDocTog" data-id="${x.f.id}"`)).join('')}</div>` : ''}
     ${IS_MOBILE_UA || em ? '' : `<div class="fld"><span class="l">Open with</span>${chipSet('d.send.via', [['app', 'WhatsApp app'], ['web', 'WhatsApp Web'], ['copy', 'Copy message only']], D.via)}<small>The app opens if WhatsApp Desktop is installed; WhatsApp Web asks for a QR scan the first time.</small></div>`}`,
-  cancel + (em ? btn(S.mailBusy ? 'Sending…' : 'Send email', { i: 'mail', a: 'data-act="sendMail"' + (!picked.length || S.mailBusy ? ' disabled' : '') }) : btn(S.mailBusy ? 'Preparing…' : D.via === 'copy' && !IS_MOBILE_UA ? 'Copy message' : 'Send on WhatsApp', { i: 'chat', a: 'data-act="sendGo"' + (!picked.length || t.notWa || S.mailBusy ? ' disabled' : '') })), 640);
+  cancel + (em ? btn(S.mailBusy ? 'Sending…' : S.mailOk === false ? 'Open in Gmail' : 'Send email', { i: 'mail', a: 'data-act="sendMail"' + (!picked.length || S.mailBusy ? ' disabled' : '') }) : btn(S.mailBusy ? 'Preparing…' : D.via === 'copy' && !IS_MOBILE_UA ? 'Copy message' : 'Send on WhatsApp', { i: 'chat', a: 'data-act="sendGo"' + (!picked.length || t.notWa || S.mailBusy ? ' disabled' : '') })), 640);
 }
 // Chain the new dialog in front of the existing ones.
 const _modalExtraSend = modalExtra;
@@ -4009,8 +4030,6 @@ Object.assign(ACTS, {
     const a: string[] = S.tab.matchSel || []; if (!a.length) { toast('Tick one or more properties first.'); return; }
     const r = pendingReqs().find((x) => x.id === S.tab.matchReq); if (!r) { toast('Choose a requirement first.'); return; }
     S.d.send = { sel: {}, via: 'app', ch: 'wa', msg: '', lastAuto: '', subject: '', intro: '', note: '' }; S.modal = { t: 'send', ids: a.join(','), req: r.id, step: 'compose' }; render();
-    // Ask the server once whether email is set up, so the Email option can be enabled or explained.
-    if (S.mailOk === undefined && ADAPTER.api) ADAPTER.api('/mail/status').then((x: Rec) => { S.mailOk = !!(x && x.configured); render(); }).catch(() => { S.mailOk = false; render(); });
   },
   // Tick / untick one property in the Send dialog.
   sendPropTog(el: Rec) { const id = el.dataset.id; S.d.send.sel[id] = S.d.send.sel[id] === false; render(); },
@@ -4049,16 +4068,22 @@ Object.assign(ACTS, {
   sendCopy() { copyText(S.d.send.msg); toast('Message copied'); },
   // Send the PDF (and the ticked documents) by email through the server, then log it like a WhatsApp send.
   async sendMail() {
-    const m = S.modal; const r = pendingReqs().find((x) => x.id === m.req); const t = r && sendTarget(r); if (!r || !t || t.isLead || S.mailBusy || !ADAPTER.api) return;
+    const m = S.modal; const r = pendingReqs().find((x) => x.id === m.req); const t = r && sendTarget(r); if (!r || !t || (t.isLead && S.mailOk !== false) || S.mailBusy || !ADAPTER.api) return;
     const ids = sendPicked(m); if (!ids.length) { toast('Tick at least one property.'); return; }
+    const w = S.mailOk === false ? window.open('', '_blank') : null; // Gmail tab, opened on the click so it is not blocked
     S.mailBusy = true; render();
     try {
       const x: Rec = await ADAPTER.api('/share/matches', { method: 'POST', body: shareBody(m, r, t, 'email') });
+      if (x.manual) {
+        S.mailBusy = false; TPL.openMail(x.to, x.subject, x.message, w); const done = 'Email opened in Gmail for ' + ids.join(', ');
+        if (t.isLead) t.p.act.unshift(['Email', done, dateTxt(iso(today))]); else S.fus.unshift({ id: 'f' + Date.now(), who: t.name, kind: 'Email', note: done, due: '', when: dateTxt(iso(today)), done: true, p: r.purpose });
+        S.tab.matchSel = []; S.modal = null; render(); toast('Gmail opened for ' + t.name + '. Press Send there.'); return;
+      }
       const dn = Math.max(0, (x.documents || 0)); const note = 'Emailed a PDF of ' + ids.length + ' matched propert' + (ids.length === 1 ? 'y' : 'ies') + ' (' + ids.join(', ') + ')' + (dn ? ' + ' + dn + ' document' + (dn === 1 ? '' : 's') : '') + ' for ' + r.id;
       S.fus.unshift({ id: 'f' + Date.now(), who: t.name, kind: 'Email', note, due: '', when: dateTxt(iso(today)), done: true, p: r.purpose });
       S.mailBusy = false; S.tab.matchSel = []; S.modal = null; render();
       toast('Email sent to ' + t.name + ' with the PDF' + (dn ? ' and ' + dn + ' document' + (dn === 1 ? '' : 's') : '') + (x.linked ? ' (' + x.linked + ' as download link' + (x.linked === 1 ? '' : 's') + ')' : '') + (x.skipped ? '. ' + x.skipped + ' document' + (x.skipped === 1 ? ' has' : 's have') + ' no file uploaded and ' + (x.skipped === 1 ? 'was' : 'were') + ' not sent.' : ''));
-    } catch (e: any) { S.mailBusy = false; render(); toast((e && e.message) || 'The email could not be sent.'); }
+    } catch (e: any) { if (w) w.close(); S.mailBusy = false; render(); toast((e && e.message) || 'The email could not be sent.'); }
   },
   // 'Share' on a property page: really sends the PDF (and ticked documents) to the chosen prospect, by email or WhatsApp.
   async shareVia(el: Rec) {
@@ -4066,18 +4091,19 @@ Object.assign(ACTS, {
     if (!c) { toast('Choose a prospect first.'); return; } if (!ADAPTER.api || S.mailBusy) return;
     if (!canA('seeNumbers')) { toast('Your role cannot see numbers, so it cannot send either.'); return; }
     const docIds = ids.flatMap((pid) => filesOf('prop:' + pid).filter((f: Rec) => f.share && S.d.shareSel[f.id] !== false)).map((f: Rec) => f.id);
-    const pu = (propById(ids[0]) || {}).purpose; S.mailBusy = true; render();
+    const pu = (propById(ids[0]) || {}).purpose; const w = v === 'Email' && S.mailOk === false ? window.open('', '_blank') : null; S.mailBusy = true; render();
     try {
-      const x: Rec = await ADAPTER.api('/share/matches', { method: 'POST', body: { channel: v === 'Email' ? 'email' : 'whatsapp', prospectId: c.id, propertyIds: ids, documentIds: docIds, origin: location.origin } });
+      const x: Rec = await ADAPTER.api('/share/matches', { method: 'POST', body: { channel: v === 'Email' ? 'email' : 'whatsapp', prospectId: c.id, propertyIds: ids, documentIds: docIds, origin: location.origin, ...TPL.shareText(v === 'Email') } });
       S.mailBusy = false; S.modal = null;
       const tail = ' of ' + ids.length + ' propert' + (ids.length === 1 ? 'y' : 'ies') + (docIds.length ? ' + ' + docIds.length + ' document' + (docIds.length === 1 ? '' : 's') : '');
+      if (x.manual) { TPL.openMail(x.to, x.subject, x.message, w); S.fus.unshift({ id: 'f' + Date.now(), who: c.name, kind: 'Email', note: 'Email opened in Gmail with a PDF link' + tail, due: '', when: dateTxt(iso(today)), done: true, p: pu }); render(); toast('Gmail opened for ' + c.name + '. Press Send there.'); return; }
       if (v === 'Email') { S.fus.unshift({ id: 'f' + Date.now(), who: c.name, kind: 'Email', note: 'Emailed a PDF' + tail, due: '', when: dateTxt(iso(today)), done: true, p: pu }); render(); toast('Email sent to ' + c.name + ' with the PDF' + (docIds.length ? ' and documents' : '')); return; }
       copyText(x.message); const to = waDigits(String(c.waSame === false && c.wa ? c.wa : c.phone)); const q = encodeURIComponent(x.message);
       S.fus.unshift({ id: 'f' + Date.now(), who: c.name, kind: 'WhatsApp', note: 'WhatsApp message with PDF link' + tail, due: '', when: dateTxt(iso(today)), done: true, p: pu }); render();
       if (!to) { toast('The number is hidden or incomplete. The message is copied: paste it into WhatsApp.'); return; }
       if (IS_MOBILE_UA) { const w = window.open('https://wa.me/' + to + '?text=' + q, '_blank', 'noopener'); if (!w) toast('Message copied. Allow pop-ups, or paste it into WhatsApp.'); else toast('WhatsApp opened for ' + c.name + '. Press Send there.'); }
       else { window.location.href = 'whatsapp://send?phone=' + to + '&text=' + q; toast('WhatsApp opened for ' + c.name + '. Press Send there. (The message is also copied.)'); }
-    } catch (e: any) { S.mailBusy = false; render(); toast((e && e.message) || 'Could not send.'); }
+    } catch (e: any) { if (w) w.close(); S.mailBusy = false; render(); toast((e && e.message) || 'Could not send.'); }
   },
   // The broker confirmed they pressed Send: log it on the client's timeline.
   sendDone() {
@@ -4090,11 +4116,30 @@ Object.assign(ACTS, {
 });
 
 // Operations screens: installed last so they can wrap the final versions of the deal actions.
-OPS = installOps({ S, ADAPTER, ACTS, esc, ico, btn, card, page, fld, badge, kv, empty, seg, tabsBar, inr, dateTxt, iso, today, propById, propLabel, canR, canW,
-  toast: (t: string) => toast(t), render: () => render(), go: (h: string) => go(h), hints: () => notifHints(),
+OPS = installOps({ docPanel, S, ADAPTER, ACTS, esc, ico, btn, card, page, fld, badge, kv, empty, seg, tabsBar, inr, dateTxt, iso, today, propById, propLabel, canR, canW,
+  toast: (t: string) => toast(t), render: () => render(), go: (h: string) => go(h), hints: () => notifHints(), followups: () => (FUA ? FUA.alerts() : []), readFollowups: () => FUA?.readAll(),
   on: (type: string, fn: (e: any) => void) => _doc.addEventListener(type, fn), onStop: (fn: () => void) => _off.push(fn) });
 const _modalExtraOps = modalExtra;
 modalExtra = function (m: Rec, wrap: (...a: any[]) => string, cancel: string, D: Rec) { const own = OPS.modal(m, wrap, cancel); return own != null ? own : _modalExtraOps(m, wrap, cancel, D); };
+
+// Message templates and sending a follow-up.
+TPL = installTemplates({ S, ADAPTER, ACTS, esc, ico, btn, fld, chipSet, empty, maskNum, waDigits, copyText, canA, canW,
+  fail: (e: Rec) => fail(e), toast: (t: string) => toast(t), render: () => render() });
+const _modalExtraTpl = modalExtra;
+modalExtra = function (m: Rec, wrap: (...a: any[]) => string, cancel: string, D: Rec) { const own = TPL.modal(m, wrap, cancel); return own != null ? own : _modalExtraTpl(m, wrap, cancel, D); };
+
+// Follow-up reminders under the bell.
+FUA = installFollowupAlerts({ S, ACTS, allowed: () => canR('visits'), timeOf: fuTimeIn, label: fuLabel, toast: (t: string) => toast(t), render: () => render(), go: (h: string) => go(h), onStop: (fn: () => void) => _off.push(fn) });
+
+// Voice notes on tasks.
+VOICE = installVoiceNotes({ ACTS, btn, toast: (t: string) => toast(t), render: () => render(), add: (scope: string, list: File[], cat: string) => addFiles(scope, list, cat, null), onStop: (fn: () => void) => _off.push(fn) });
+
+// Time boxes with the popup picker.
+installTimePicker({ get: (p: string) => get(S, p), put: (p: string, v: string) => { setp(S, p, v); if (S.err) delete S.err[p]; }, render: () => render(), toast: (t: string) => toast(t), onStop: (fn: () => void) => _off.push(fn) });
+
+// Sorting and pagination for every list.
+LISTS = installLists({ S, ACTS, esc, ico, render: () => render(), on: (type: string, fn: (e: any) => void) => _doc.addEventListener(type, fn) });
+PHOTOS = installPhotos({ S, ACTS, esc, ico, filesOf, isImg, render: () => render(), openUrl: (f: any, done: () => void) => ADAPTER.openUrl(f, done), on: (type: string, fn: (e: any) => void) => _doc.addEventListener(type, fn) });
 
 // Check every phone and email box on screen before any save-type action runs. Empty boxes are left to each form's own
 // required-field rules; a filled box must hold a real number or address.

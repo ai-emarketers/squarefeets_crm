@@ -11,6 +11,7 @@ export class ShareMatchesDto {
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(10) @IsString({ each: true }) propertyIds: string[]; // 1 to 10 properties
   @IsOptional() @IsArray() @ArrayMaxSize(60) @IsString({ each: true }) documentIds?: string[];    // only these documents; left out = every shareable document
   @IsOptional() @IsString() @MaxLength(400) note?: string;                // short message from the realtor
+  @IsOptional() @IsString() @MaxLength(5000) message?: string;            // text of the chosen template: replaces the standard wording (the PDF and documents are still added)
   @IsOptional() @IsString() @MaxLength(150) subject?: string;             // email subject
   @IsOptional() @IsString() @MaxLength(200) origin?: string;              // address of the website, used to build download links (PUBLIC_WEB_URL wins)
 }

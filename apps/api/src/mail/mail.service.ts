@@ -8,8 +8,8 @@ import { BadRequestException, HttpException, HttpStatus, Injectable, NotFoundExc
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth.decorators';
-import { SendMatchesMailDto } from './mail.dto';
-import { fmtLakh, fmtRentK, matchesHtml, matchesText, MailProperty } from './mail.template';
+import { SendMatchesMailDto, SendMessageMailDto } from './mail.dto';
+import { fmtLakh, fmtRentK, matchesHtml, matchesText, messageHtml, MailProperty } from './mail.template';
 import { MailAttachment, sendSmtp } from './smtp';
 
 export { MailAttachment };
@@ -73,6 +73,25 @@ export class MailService {
     this.sent.set(key, (this.sent.get(key) || 0) + 1);
     await this.audit.log(u.name, 'Emailed matches', pros.name, { prospect: pros.id, properties: properties.map((p) => p.id) });
     return { ok: true, sent: properties.length, to: to.replace(/^(.).*(@.*)$/, '$1•••$2') };
+  }
+
+  /** Send one free-text follow-up email to a prospect or lead, at the address saved on their record. */
+  async sendMessage(u: AuthUser, b: SendMessageMailDto) {
+    const db: any = this.prisma;
+    const c = b.prospectId ? await db.prospect.findUnique({ where: { id: b.prospectId } }) : b.leadId ? await db.lead.findUnique({ where: { id: b.leadId } }) : null;
+    if (!c) throw new NotFoundException('Client not found.');
+    const to = String(c.email || c.data?.email || '').trim();
+    if (!EMAIL_RE.test(to)) throw new BadRequestException(`${c.name} has no email address saved.`);
+    const subject = b.subject.replace(/\s+/g, ' ').trim(); const body = b.body.trim();
+    if (!subject || !body) throw new BadRequestException('Write a subject and a message.');
+    this.checkLimit(u);
+    const org = await this.prisma.organization.findFirst();
+    const orgName = (org as any)?.name || process.env.MAIL_FROM_NAME || 'SquareFeets Realty';
+    const fromEmail = this.defaultFrom(); const replyTo = u.email || fromEmail;
+    await this.deliver({ to, toName: c.name, fromName: u.name + ' · ' + orgName, fromEmail, replyTo, replyToName: u.name, subject, html: messageHtml(body, orgName, process.env.MAIL_ORG_ADDRESS || ''), text: body });
+    this.bump(u);
+    await this.audit.log(u.name, 'Emailed follow-up', c.name, { client: c.id, subject });
+    return { ok: true };
   }
 
   /** Today's send count check for one user: throws 429 once the daily limit is reached. */

@@ -356,6 +356,12 @@ model Vendor {
   kind      String   @default("Vendor") // Vendor | Contractor
   trade     String   @default("") // Plumbing, Electrical ...
   phone     String   @default("")
+  phone2    String   @default("")
+  payee     String   @default("") // beneficiary name for payments
+  bankName  String   @default("")
+  account   String   @default("")
+  ifsc      String   @default("")
+  upi       String   @default("")
   email     String   @default("")
   gstin     String   @default("")
   address   String   @default("")
@@ -472,4 +478,17 @@ model GoogleLink {
   lastSyncAt   DateTime?
   lastError    String    @default("")
   connectedAt  DateTime  @default(now())
+}
+
+// Follow-up templates, picked when sending a follow-up by email or WhatsApp.
+model MessageTemplate {
+  id           String   @id @default(cuid())
+  name         String
+  emailSubject String   @default("")
+  emailBody    String   @default("")
+  whatsapp     String   @default("")
+  createdBy    String   @default("")
+  updatedBy    String   @default("")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 }

@@ -20,8 +20,11 @@ export function findConflict(deals: Any[], me: Any, today: string) {
   });
 }
 
+const TRADES = ['Plumbing', 'Electrical', 'Carpentry', 'Painting', 'Civil work', 'Cleaning', 'Pest control', 'AC / appliances', 'Interior', 'Security', 'Legal', 'Movers'];
+const VENDOR_KEYS = ['name', 'kind', 'trade', 'phone', 'phone2', 'email', 'gstin', 'address', 'notes', 'payee', 'bankName', 'account', 'ifsc', 'upi'];
+
 export function installOps(c: Any) {
-  const { S, ADAPTER, ACTS, esc, ico, btn, card, page, fld, badge, kv, empty, seg, tabsBar, inr, dateTxt, iso, today, propById, propLabel, canR, canW, toast, render, go } = c;
+  const { docPanel, S, ADAPTER, ACTS, esc, ico, btn, card, page, fld, badge, kv, empty, seg, tabsBar, inr, dateTxt, iso, today, propById, propLabel, canR, canW, toast, render, go } = c;
   const td = () => iso(today);
   S.ops = { loaded: false, error: '', tasks: [], vendors: [], bills: [], leases: [], interests: [], transfers: [], notifications: [], google: {} };
   S.f.opsWho = 'mine'; S.f.opsState = 'open'; S.f.opsDue = 'all';
@@ -78,7 +81,9 @@ export function installOps(c: Any) {
       .sort((a: Any, b: Any) => String(a.due || '9999').localeCompare(String(b.due || '9999')));
     const mine = O.tasks.filter((t: Any) => t.assignee === me && isOpenTask(t)).length; const od = O.tasks.filter(late).length;
     const g = O.google || {};
-    const gBtns = !g.configured ? '' : g.connected ? act('opsGoogleSync', '', 'Sync Google Tasks', { k: 'sec' }) + act('opsGoogleOff', '', 'Disconnect Google', { k: 'sec' }) : act('opsGoogleOn', '', 'Connect Google Tasks', { k: 'sec' });
+    // Google Tasks is switched off for now. To bring its buttons back, set GOOGLE_ON to true.
+    const GOOGLE_ON: boolean = false;
+    const gBtns = !GOOGLE_ON || !g.configured ? '' : g.connected ? act('opsGoogleSync', '', 'Sync Google Tasks', { k: 'sec' }) + act('opsGoogleOff', '', 'Disconnect Google', { k: 'sec' }) : act('opsGoogleOn', '', 'Connect Google Tasks', { k: 'sec' });
     const body = rows.length ? table(['Task', 'Property', 'Assigned to', 'Raised by', 'Due', 'Priority', 'Status'], rows.map((t: Any) => `<tr class="lnk" data-href="#/tasks/${t.id}"><td><b>${esc(t.title)}</b><div class="sub" style="font-size:12px">${esc(t.kind)}${t.vendorId ? ' · ' + esc(vendorName(t.vendorId)) : ''}</div></td><td>${t.propertyId ? esc(t.propertyId) : '—'}</td><td>${esc(t.assignee)}</td><td>${esc(t.requestedBy)}</td><td>${t.due ? esc(dateTxt(t.due)) : '—'} ${late(t) ? badge('Overdue', 'err') : ''}</td><td>${prBadge(t.priority)}</td><td>${stBadge(t.status)}</td></tr>`).join(''))
       : empty('No tasks here', 'Raise a request, assign it to a team member and follow it up until it is done.');
     return page('Tasks & maintenance', `${mine} open for you · ${od} overdue${g.connected ? ' · Google Tasks connected' + (g.lastError ? ' (last sync failed: ' + esc(g.lastError) + ')' : '') : ''}`,
@@ -101,7 +106,7 @@ export function installOps(c: Any) {
     return page(esc(t.title), 'Task · ' + esc(t.kind), (w ? btn('Edit', { i: 'edit', k: 'ghost', a: `data-act="opsTaskEdit" data-id="${id}"` }) + btn('Delete', { k: 'danger', a: `data-act="opsTaskDel" data-id="${id}"` }) : ''),
       `<div class="grid2"><div class="stack">${card(`<div class="head">${moves}<div class="grow"></div>${ping}</div>${kv(rows)}${t.details ? `<div style="white-space:pre-wrap">${esc(t.details)}</div>` : ''}`)}
       ${canR('vendors') ? card(`<div class="head"><h2>Bills for this work</h2><div class="grow"></div>${canW('vendors') ? act('opsBillNew', id, 'Add bill', { i: 'plus' }) : ''}</div>${bills.length ? list(bills.map((b: Any) => `<div class="li"><div class="grow"><b>${esc(vendorName(b.vendorId))} · ${rupees(b.amount)}</b><div class="sub">${esc(b.number || 'No bill number')} · ${esc(dateTxt(b.billDate))}</div></div>${stBadge(b.status)}${act('opsBillOpen', b.id, 'Open')}</div>`).join('')) : '<div class="sub">No bills yet.</div>'}`) : ''}</div>
-      <div class="stack">${card(`<h2>Follow-up trail</h2>${w ? `<div class="head"><div class="inp grow"><input id="f_d_opsNote" data-f="d.opsNote" value="${esc(S.d.opsNote)}" placeholder="Add a follow-up note…" aria-label="Follow-up note"></div>${act('opsTaskNote', id, 'Add')}</div>` : ''}${list(trail || '<div class="li sub">Nothing yet.</div>')}`)}</div></div>`);
+      <div class="stack">${card(`<h2>Follow-up trail</h2>${w ? `<div class="head"><div class="inp grow"><input id="f_d_opsNote" data-f="d.opsNote" value="${esc(S.d.opsNote)}" placeholder="Add a follow-up note…" aria-label="Follow-up note"></div>${act('opsTaskNote', id, 'Add')}</div>` : ''}${list(trail || '<div class="li sub">Nothing yet.</div>')}`)}${card(docPanel('task:' + id))}</div></div>`);
   }
 
   /* ---------------- vendors & bills ---------------- */
@@ -112,7 +117,7 @@ export function installOps(c: Any) {
     const over = O.bills.filter((b: Any) => b.status === 'Overdue').length;
     const bills = O.bills.length ? table(['Vendor', 'Bill', 'Amount', 'Paid', 'Balance', 'Due', 'Status', ''], O.bills.map((b: Any) => `<tr><td><b>${esc(vendorName(b.vendorId))}</b></td><td>${esc(b.number || '—')}<div class="sub" style="font-size:12px">${esc(dateTxt(b.billDate))}${b.propertyId ? ' · ' + esc(b.propertyId) : ''}${b.files.length ? ' · ' + b.files.length + ' file(s)' : ''}</div></td><td>${rupees(b.amount)}</td><td>${rupees(b.paid)}</td><td><b>${rupees(b.balance)}</b></td><td>${b.dueDate ? esc(dateTxt(b.dueDate)) : '—'}</td><td>${stBadge(b.status)}</td><td style="white-space:nowrap;text-align:right">${act('opsBillOpen', b.id, 'Open')}${w && b.balance > 0 ? ' ' + act('opsPayNew', b.id, 'Pay') : ''}</td></tr>`).join(''))
       : empty('No bills yet', 'Add the vendor first, then record each bill with its scan and payments.');
-    const vendors = O.vendors.length ? table(['Name', 'Type', 'Trade', 'Phone', 'Bills', 'Pending', ''], O.vendors.map((v: Any) => { const mine = O.bills.filter((b: Any) => b.vendorId === v.id); return `<tr><td><b>${esc(v.name)}</b> ${v.active ? '' : badge('Inactive')}</td><td>${esc(v.kind)}</td><td>${esc(v.trade || '—')}</td><td>${esc(v.phone || '—')}</td><td>${mine.length}</td><td>${rupees(mine.reduce((a: number, b: Any) => a + b.balance, 0))}</td><td style="white-space:nowrap;text-align:right">${w ? act('opsVendorEdit', v.id, 'Edit') + ' ' + act('opsVendorDel', v.id, 'Delete', { k: 'danger' }) : ''}</td></tr>`; }).join(''))
+    const vendors = O.vendors.length ? table(['Name', 'Type', 'Trade', 'Bills', 'Pending', ''], O.vendors.map((v: Any) => { const mine = O.bills.filter((b: Any) => b.vendorId === v.id); return `<tr><td><b>${esc(v.name)}</b> ${v.active ? '' : badge('Inactive')}</td><td>${esc(v.kind)}</td><td>${esc(v.trade || '—')}</td><td>${mine.length}</td><td>${rupees(mine.reduce((a: number, b: Any) => a + b.balance, 0))}</td><td style="white-space:nowrap;text-align:right">${w ? act('opsVendorEdit', v.id, 'Edit') + ' ' + act('opsVendorDel', v.id, 'Delete', { k: 'danger' }) : ''}</td></tr>`; }).join(''))
       : empty('No vendors yet', 'Add contractors, electricians, plumbers and other suppliers.');
     return page('Vendors & bills', `Billed ${rupees(sum((b) => b.amount))} · paid ${rupees(sum((b) => b.paid))} · pending ${rupees(sum((b) => b.balance))}${over ? ' · ' + over + ' overdue' : ''}`,
       w ? btn('Add vendor', { k: 'sec', a: 'data-act="opsVendorNew"' }) + btn('Add bill', { i: 'plus', a: 'data-act="opsBillNew"' }) : '',
@@ -143,6 +148,17 @@ export function installOps(c: Any) {
     if (holding(pid) && !['Sold', 'Rented/Leased'].includes((propById(pid) || {}).status)) return ' ' + badge('Committed', 'err');
     const n = talks(pid); const p = propById(pid);
     return n && p && ['Available', 'On hold'].includes(p.status) ? ' ' + badge(n + ' in talks', 'warn') : '';
+  }
+
+  /** For a matched property: who else it is already with, and how far (for information; it can still be offered). */
+  const FAR = ['Registration', 'Agreement signed', 'Token received', 'Terms agreed', 'Negotiating', 'In discussion', 'Interested', 'Visited', 'Visit planned', 'Offered'];
+  function offeredTo(pid: string, who: Any) {
+    const own = new Set([...who.reqs.map((r: Any) => r.cid), who.name].filter(Boolean)); const far = (i: Any) => { const n = FAR.indexOf(i.stage); return n < 0 ? FAR.length : n; };
+    const best = new Map<string, Any>();
+    for (const i of S.ops.interests) { if (i.propertyId !== pid || ['Dropped', 'Closed'].includes(i.stage) || own.has(i.prospectId) || own.has(i.name)) continue; const k = i.prospectId || i.name; const b = best.get(k); if (!b || far(i) < far(b)) best.set(k, i); }
+    const rows = [...best.values()].sort((a, b) => far(a) - far(b)); if (!rows.length) return '';
+    const line = (i: Any) => `<span class="off-li"><span>${S.prospects.some((x: Any) => x.id === i.prospectId) ? `<a href="#/prospects/${esc(i.prospectId)}">${esc(i.name)}</a>` : `<b>${esc(i.name)}</b>`}${i.by ? `<small>by ${esc(i.by)}</small>` : ''}</span>${stBadge(i.stage)}</span>`;
+    return ` · <span class="off"><button type="button" data-act="offTip" aria-label="Already offered: see details">Already offered: ${esc(rows[0].name)} (${esc(rows[0].stage)})${rows.length > 1 ? ' +' + (rows.length - 1) + ' more' : ''}</button><span class="off-pop"><span class="off-box">${rows.map(line).join('')}</span></span></span>`;
   }
 
   /** Warning shown wherever the property is about to be offered or dealt again. */
@@ -187,16 +203,26 @@ export function installOps(c: Any) {
   /* ---------------- dialogs ---------------- */
   const row = (a: string, b: string) => `<div class="row">${a}${b}</div>`;
   const F = (k: string) => 'd.ops.' + k;
+  /** A text box that suggests values while typing. */
+  const suggest = (label: string, k: string, values: string[], ph = '') => `<label class="fld"><span class="l">${label}</span><div class="inp"><input id="f_ops_${k}" list="dl_ops_${k}" data-f="${F(k)}" value="${esc(S.d.ops[k] || '')}" placeholder="${esc(ph)}" autocomplete="off"></div><datalist id="dl_ops_${k}">${values.map((v) => `<option value="${esc(v)}"></option>`).join('')}</datalist></label>`;
+  const propText = (p: Any) => [p.id, p.title, p.loc].filter(Boolean).join(' · ');
+  const trades = () => [...new Set<string>([...TRADES, ...S.ops.vendors.map((v: Any) => v.trade).filter(Boolean)])].sort((a, b) => a.localeCompare(b));
+  /** Where to pay a vendor; only the details that are filled in. */
+  function payTo(id: string) {
+    const v = S.ops.vendors.find((x: Any) => x.id === id) || {};
+    const rows = [['Beneficiary', v.payee], ['UPI ID', v.upi], ['Bank', v.bankName], ['Account number', v.account], ['IFSC', v.ifsc]].filter((x) => x[1]).map((x) => [x[0], esc(x[1])]);
+    return rows.length ? '<h2>Pay to</h2>' + kv(rows) : '';
+  }
   function modal(m: Any, wrap: Any, cancel: string): string | null {
     const save = (a: string, label = 'Save') => cancel + btn(label, { a: `data-act="${a}"` });
     switch (m.t) {
-      case 'opsTask': return wrap(m.id ? 'Edit task' : 'New task', `${fld('What needs to be done', F('title'), { req: 1 })}
-        ${row(fld('Type', F('kind'), { opts: KINDS }), fld('Priority', F('priority'), { opts: PRIORITIES }))}
-        ${row(fld('Assign to', F('assignee'), { opts: members(), req: 1 }), fld('Due date', F('due'), { type: 'date' }))}
-        ${row(fld('Property', F('propertyId'), { opts: propOpts() }), fld('Vendor / contractor', F('vendorId'), { opts: [['', '— none —']].concat(S.ops.vendors.filter((v: Any) => v.active).map((v: Any) => [v.id, v.name])) }))}
-        ${row(fld('Requested for (owner, tenant …)', F('requestedFor')), fld('Estimated cost', F('estCost'), { pre: '₹' }))}
-        ${fld('Remind this many days before due', F('remindDays'), { type: 'number' })}${fld('Details', F('details'), { rows: 3 })}`, save('opsTaskSave', m.id ? 'Save' : 'Create & notify'));
-      case 'opsVendor': return wrap(m.id ? 'Edit vendor' : 'Add vendor', `${row(fld('Name', F('name'), { req: 1 }), fld('Type', F('kind'), { opts: ['Vendor', 'Contractor'] }))}${row(fld('Trade', F('trade'), { ph: 'Electrical, civil, painting …' }), fld('Phone', F('phone')))}${row(fld('Email', F('email')), fld('GSTIN', F('gstin')))}${fld('Address', F('address'))}${fld('Notes', F('notes'), { rows: 2 })}${m.id ? fld('Status', F('active'), { opts: [['yes', 'Active'], ['no', 'Inactive']] }) : ''}`, save('opsVendorSave'));
+      case 'opsTask': return wrap(m.id ? 'Edit task' : 'New task', `<div class="even">${fld('What needs to be done', F('title'), { req: 1 })}
+        ${fld('Type', F('kind'), { opts: KINDS })}${fld('Priority', F('priority'), { opts: PRIORITIES })}
+        ${fld('Assign to', F('assignee'), { opts: members(), req: 1 })}${fld('Due date', F('due'), { type: 'date' })}
+        ${suggest('Property', 'propText', S.props.map(propText), 'Type an ID, name or area')}${fld('Vendor / contractor', F('vendorId'), { opts: [['', '— none —']].concat(S.ops.vendors.filter((v: Any) => v.active).map((v: Any) => [v.id, v.name])) })}
+        ${fld('Requested for (owner, tenant …)', F('requestedFor'))}${fld('Estimated cost', F('estCost'), { pre: '₹' })}
+        ${fld('Remind this many days before due', F('remindDays'), { type: 'number' })}</div>${fld('Details', F('details'), { rows: 3 })}`, save('opsTaskSave', m.id ? 'Save' : 'Create & notify'));
+      case 'opsVendor': return wrap(m.id ? 'Edit vendor' : 'Add vendor', `${row(fld('Name', F('name'), { req: 1 }), fld('Type', F('kind'), { opts: ['Vendor', 'Contractor'] }))}${row(suggest('Trade', 'trade', trades(), 'Choose, or type a new one'), fld('Email', F('email')))}${row(fld('Phone', F('phone')), fld('Second phone', F('phone2')))}${fld('Address', F('address'))}${fld('GSTIN (optional)', F('gstin'))}<h2>Payment details</h2>${row(fld('Beneficiary name', F('payee')), fld('UPI ID', F('upi'), { ph: 'name@bank' }))}${row(fld('Bank name', F('bankName')), fld('Account number', F('account')))}${fld('IFSC', F('ifsc'), { ph: 'e.g. HDFC0001234' })}${fld('Notes', F('notes'), { rows: 2 })}${m.id ? fld('Status', F('active'), { opts: [['yes', 'Active'], ['no', 'Inactive']] }) : ''}`, save('opsVendorSave'));
       case 'opsBill': return wrap('Add vendor bill', `${S.ops.vendors.length ? '' : warnNote('Add a vendor first (Vendors &amp; bills → Add vendor).')}
         ${row(fld('Vendor', F('vendorId'), { opts: [['', '— choose —']].concat(S.ops.vendors.filter((v: Any) => v.active).map((v: Any) => [v.id, v.name])), req: 1 }), fld('Amount', F('amount'), { pre: '₹', req: 1 }))}
         ${row(fld('Bill number', F('number')), fld('Bill date', F('billDate'), { type: 'date' }))}
@@ -207,7 +233,7 @@ export function installOps(c: Any) {
       case 'opsBillView': {
         const b = S.ops.bills.find((x: Any) => x.id === m.id); if (!b) return null; const w = canW('vendors');
         return wrap(esc(vendorName(b.vendorId)) + ' · ' + rupees(b.amount), `${kv([['Bill number', esc(b.number || '—')], ['Bill date', esc(dateTxt(b.billDate))], ['Due', b.dueDate ? esc(dateTxt(b.dueDate)) : '—'], ['Property', esc(b.propertyId || '—')], ['Paid', rupees(b.paid)], ['Balance', rupees(b.balance)], ['Status', stBadge(b.status)]])}
-          ${b.notes ? `<div class="sub">${esc(b.notes)}</div>` : ''}<h2>Payments</h2>${b.payments.length ? b.payments.map((p: Any) => `<div class="head"><div class="grow" style="display:block;flex:1"><b>${rupees(p.amount)}</b> <span class="sub">${esc(dateTxt(p.date))} · ${esc(p.mode)}${p.reference ? ' · ' + esc(p.reference) : ''} · ${esc(p.by)}</span></div>${w ? act('opsPayDel', p.id, 'Remove', { k: 'sec' }) : ''}</div>`).join('') : '<div class="sub">No payments yet.</div>'}
+          ${b.notes ? `<div class="sub">${esc(b.notes)}</div>` : ''}${payTo(b.vendorId)}<h2>Payments</h2>${b.payments.length ? b.payments.map((p: Any) => `<div class="head"><div class="grow" style="display:block;flex:1"><b>${rupees(p.amount)}</b> <span class="sub">${esc(dateTxt(p.date))} · ${esc(p.mode)}${p.reference ? ' · ' + esc(p.reference) : ''} · ${esc(p.by)}</span></div>${w ? act('opsPayDel', p.id, 'Remove', { k: 'sec' }) : ''}</div>`).join('') : '<div class="sub">No payments yet.</div>'}
           <h2>Files</h2>${b.files.map((f: Any) => `<div class="head"><span style="flex:1">${esc(f.name)} <span class="sub">· ${esc(f.cat)}</span></span>${act('opsFileOpen', f.id, 'Open')}</div>`).join('') || '<div class="sub">Nothing uploaded.</div>'}
           ${w ? row('<label class="fld"><span class="l">Add bill scan</span><input type="file" data-ops-file="Bill" data-id="' + b.id + '"></label>', '<label class="fld"><span class="l">Add payment proof</span><input type="file" data-ops-file="Payment proof" data-id="' + b.id + '"></label>') : ''}`,
           btn('Close', { k: 'sec', a: 'data-act="closeModal"' }) + (w && !b.payments.length ? act('opsBillDel', b.id, 'Delete bill', { k: 'danger' }) : '') + (w && b.balance > 0 ? act('opsPayNew', b.id, 'Record payment', { k: '' }) : ''), 600);
@@ -217,10 +243,11 @@ export function installOps(c: Any) {
       case 'opsInt': return wrap(m.id ? 'Update discussion' : 'Add to discussion list', `${m.id ? '' : `${fld('Prospect', F('prospectId'), { opts: [['', '— not in prospects: type a name —']].concat(S.prospects.map((x: Any) => [x.id, x.name])), rer: 1 })}${S.d.ops.prospectId ? '' : fld('Name', F('name'))}`}${fld('Stage', F('stage'), { opts: INTEREST })}${fld('Note', F('note'), { rows: 2, ph: 'e.g. Quoted ₹85 L, will revert by Friday' })}`, (m.id ? act('opsIntDel', m.id, 'Remove', { k: 'danger' }) : '') + save('opsIntSave'));
       case 'opsConfirm': return wrap(esc(m.title), `<div class="sub">${esc(m.text)}</div>`, cancel + btn(m.label, { k: 'danger', a: 'data-act="opsConfirmed"' }));
       case 'notif': {
-        const mine = S.ops.notifications; const extra = c.hints();
+        const mine = S.ops.notifications; const extra = c.hints(); const fu = c.followups();
+        const fus = fu.map((n: Any) => `<button type="button" class="li" data-act="fuNotif" data-key="${esc(n.key)}" data-v="${n.tab}" style="border:0;border-bottom:1px solid var(--line2);background:${n.read ? 'none' : 'var(--p-soft)'};width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer"><div class="grow"><b>${esc(n.title)}</b><div class="sub" style="font-size:12.5px">${esc(n.body)}</div></div></button>`).join('');
         const li = (n: Any) => `<button type="button" class="li" data-act="opsNotif" data-id="${n.id}" style="border:0;border-bottom:1px solid var(--line2);background:${n.readAt ? 'none' : 'var(--p-soft)'};width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer"><div class="grow"><b>${esc(n.title)}</b><div class="sub" style="font-size:12.5px">${esc(n.body)} · ${when(n.createdAt)}</div></div></button>`;
         const hint = extra.map((n: Any) => `<a class="li" href="${n[2]}" data-act="closeModal"><div class="grow"><b>${esc(n[0])}</b><div class="sub">${esc(n[1])}</div></div></a>`).join('');
-        return wrap('Notifications', `<div class="list" style="margin:-20px">${mine.map(li).join('')}${hint}${mine.length || hint ? '' : '<div class="li sub">You are all caught up.</div>'}</div>`, (mine.some((n: Any) => !n.readAt) ? btn('Mark all read', { k: 'ghost', a: 'data-act="opsReadAll"' }) : '') + btn('Close', { k: 'sec', a: 'data-act="closeModal"' }), 520);
+        return wrap('Notifications', `<div class="list" style="margin:-20px">${fus}${mine.map(li).join('')}${hint}${fus || mine.length || hint ? '' : '<div class="li sub">You are all caught up.</div>'}</div>`, (mine.some((n: Any) => !n.readAt) || fu.some((n: Any) => !n.read) ? btn('Mark all read', { k: 'ghost', a: 'data-act="opsReadAll"' }) : '') + btn('Close', { k: 'sec', a: 'data-act="closeModal"' }), 520);
       }
     }
     return null;
@@ -242,15 +269,19 @@ export function installOps(c: Any) {
   }
 
   Object.assign(ACTS, {
+    offTip(el: Any) { const me = el.closest('.off'); document.querySelectorAll('.off.open').forEach((x) => { if (x !== me) x.classList.remove('open'); }); me.classList.toggle('open'); }, // a tap keeps the details open
     opsReload() { S.ops.loaded = false; S.ops.error = ''; render(); void load(); },
     opsTaskNew(el: Any) {
       const pid = el && el.dataset && propById(el.dataset.id) ? el.dataset.id : '';
-      open('opsTask', { title: '', kind: pid ? 'Maintenance' : 'General', priority: 'Normal', assignee: S.me, due: '', propertyId: pid, vendorId: '', requestedFor: '', estCost: '', remindDays: '1', details: '' });
+      open('opsTask', { propText: pid ? propText(propById(pid)) : '', title: '', kind: pid ? 'Maintenance' : 'General', priority: 'Normal', assignee: S.me, due: '', propertyId: pid, vendorId: '', requestedFor: '', estCost: '', remindDays: '1', details: '' });
     },
-    opsTaskEdit(el: Any) { const t = S.ops.tasks.find((x: Any) => x.id === el.dataset.id); if (t) open('opsTask', pick(t, ['title', 'kind', 'priority', 'assignee', 'due', 'propertyId', 'vendorId', 'requestedFor', 'estCost', 'remindDays', 'details']), t.id); },
+    opsTaskEdit(el: Any) { const t = S.ops.tasks.find((x: Any) => x.id === el.dataset.id); if (t) open('opsTask', { propText: propById(t.propertyId) ? propText(propById(t.propertyId)) : t.propertyId || '', ...pick(t, ['title', 'kind', 'priority', 'assignee', 'due', 'propertyId', 'vendorId', 'requestedFor', 'estCost', 'remindDays', 'details']) }, t.id); },
     async opsTaskSave() {
       const id = S.modal.id; const d = S.d.ops;
       if (!str(d.title).trim()) { toast('Give the task a title.'); return; }
+      const typed = str(d.propText).trim().toLowerCase(); const hit = typed && S.props.find((p: Any) => propText(p).toLowerCase() === typed || p.id.toLowerCase() === typed.split(' ')[0]);
+      if (typed && !hit && typed !== str(d.propertyId).toLowerCase()) { toast('Choose the property from the list, or leave it empty.'); return; }
+      d.propertyId = hit ? hit.id : typed ? d.propertyId : '';
       const t = await send(id ? 'tasks/' + id : 'tasks', id ? 'PATCH' : 'POST', d, id ? 'Task saved' : d.assignee === S.me ? 'Task created' : 'Task created · ' + d.assignee + ' notified');
       if (t && t.id && !id) go('#/tasks/' + t.id);
     },
@@ -258,8 +289,8 @@ export function installOps(c: Any) {
     async opsTaskNote(el: Any) { const note = str(S.d.opsNote).trim(); if (!note) { toast('Write the note first.'); return; } if (await send(`tasks/${el.dataset.id}/comment`, 'POST', { text: note }, 'Note added', true)) { S.d.opsNote = ''; render(); } },
     opsTaskDel(el: Any) { const id = el.dataset.id; confirm('Delete this task?', 'The task and its follow-up trail are removed for everyone.', 'Delete', async () => { if (await send('tasks/' + id, 'DELETE', null, 'Task deleted')) go('#/tasks'); }); },
 
-    opsVendorNew() { open('opsVendor', { name: '', kind: 'Vendor', trade: '', phone: '', email: '', gstin: '', address: '', notes: '', active: 'yes' }); },
-    opsVendorEdit(el: Any) { const v = S.ops.vendors.find((x: Any) => x.id === el.dataset.id); if (v) open('opsVendor', { ...pick(v, ['name', 'kind', 'trade', 'phone', 'email', 'gstin', 'address', 'notes']), active: v.active ? 'yes' : 'no' }, v.id); },
+    opsVendorNew() { open('opsVendor', { ...pick({ kind: 'Vendor' }, VENDOR_KEYS), active: 'yes' }); },
+    opsVendorEdit(el: Any) { const v = S.ops.vendors.find((x: Any) => x.id === el.dataset.id); if (v) open('opsVendor', { ...pick(v, VENDOR_KEYS), active: v.active ? 'yes' : 'no' }, v.id); },
     opsVendorSave() { const id = S.modal.id; const d = S.d.ops; if (!str(d.name).trim()) { toast('Enter the vendor’s name.'); return; } void send(id ? 'vendors/' + id : 'vendors', id ? 'PATCH' : 'POST', { ...d, active: d.active !== 'no' }, 'Vendor saved'); },
     opsVendorDel(el: Any) { const id = el.dataset.id; confirm('Delete this vendor?', 'Only a vendor with no bills or tasks can be deleted.', 'Delete', () => void send('vendors/' + id, 'DELETE', null, 'Vendor deleted')); },
 
@@ -310,7 +341,7 @@ export function installOps(c: Any) {
       if (!n.readAt) { n.readAt = new Date().toISOString(); ADAPTER.api('/ops/notifications/read', { method: 'POST', body: { ids: [n.id] } }).catch(() => {}); }
       if (n.link) go('#' + n.link); render(); void load();
     },
-    opsReadAll() { S.ops.notifications.forEach((n: Any) => { n.readAt = n.readAt || new Date().toISOString(); }); ADAPTER.api('/ops/notifications/read', { method: 'POST', body: {} }).catch(() => {}); render(); },
+    opsReadAll() { c.readFollowups(); S.ops.notifications.forEach((n: Any) => { n.readAt = n.readAt || new Date().toISOString(); }); ADAPTER.api('/ops/notifications/read', { method: 'POST', body: {} }).catch(() => {}); render(); },
 
     async opsGoogleOn() { try { const x = await ADAPTER.api('/ops/google/connect'); window.location.href = x.url; } catch (e: Any) { toast((e && e.message) || 'Could not start.'); } },
     async opsGoogleSync() { const r = await send('google/sync', 'POST', null, '', true); if (r) toast(r.ok ? 'Google Tasks synced' : r.error || 'Sync failed'); },
@@ -364,8 +395,9 @@ export function installOps(c: Any) {
     void (async () => { await upload(id, chosen, el.dataset.opsFile); await load(); toast('Uploaded'); })();
   });
 
+  c.on('click', (e: Any) => { if (!(e.target.closest && e.target.closest('.off'))) document.querySelectorAll('.off.open').forEach((x) => x.classList.remove('open')); });
   /* ---------------- live updates ---------------- */
-  const unread = () => S.ops.notifications.filter((n: Any) => !n.readAt).length;
+  const unread = () => S.ops.notifications.filter((n: Any) => !n.readAt).length + c.followups().filter((n: Any) => !n.read).length;
   const poll = setInterval(async () => {
     if (!ADAPTER.api || document.hidden || !S.ops.loaded) return;
     try {
@@ -398,5 +430,5 @@ export function installOps(c: Any) {
     return out;
   }
 
-  return { tasksView, vendorsView, renewalsView, propCards, propFlag, propWarn, modal, modalWarn, attention, unread };
+  return { tasksView, vendorsView, renewalsView, propCards, propFlag, propWarn, offeredTo, modal, modalWarn, attention, unread };
 }

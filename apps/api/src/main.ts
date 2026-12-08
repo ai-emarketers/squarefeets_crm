@@ -8,6 +8,8 @@ import { AppModule } from './app.module';
 // Create the Nest app, apply global settings (prefix, CORS, validation) and start listening.
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // Without its own JWT_SECRET anyone could forge a sign-in. Say so loudly on a live server.
+  if (process.env.RAILWAY_ENVIRONMENT && (!process.env.JWT_SECRET || /^(change-me|dev-secret)/.test(process.env.JWT_SECRET))) console.error('[security] JWT_SECRET is not set. Set a long random JWT_SECRET on the api service NOW.');
   // Every route lives under /api (e.g. /api/auth/login).
   app.setGlobalPrefix('api');
   // Allow the Next.js site (WEB_ORIGIN, comma separated) to call the API from the browser.

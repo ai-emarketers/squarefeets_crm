@@ -147,6 +147,25 @@ test('rent deals closed in the CRM appear in the renewal list in rupees', async 
   await assert.rejects(renewals.save(owner, { tenantName: 'x', startDate: '2026-05-01', endDate: '2026-04-01' }), /before the start/);
 });
 
+test('vendors: payment details are checked', async () => {
+  const { vendors } = setup();
+  const v: any = await vendors.saveVendor(owner, { name: 'Pay Me', phone2: '9000000009', payee: 'Pay Me', account: '1234 5678 90', ifsc: 'hdfc0001234', upi: 'pay.me@okbank' });
+  assert.strictEqual(v.account, '1234567890'); assert.strictEqual(v.ifsc, 'HDFC0001234'); assert.strictEqual(v.phone2, '9000000009');
+  await assert.rejects(vendors.saveVendor(owner, { ifsc: 'HDFC123' }, v.id), /IFSC/);
+  await assert.rejects(vendors.saveVendor(owner, { account: '12a' }, v.id), /Account/);
+  await assert.rejects(vendors.saveVendor(owner, { upi: 'nobank' }, v.id), /UPI/);
+  await vendors.saveVendor(owner, { account: '', ifsc: '', upi: '' }, v.id);
+});
+
+test('tasks: deleting a task removes its files', async () => {
+  const { tasks, db } = setup();
+  const t: any = await tasks.create(owner, { title: 'Fix tap', assignee: 'Owner One' });
+  await db.fileRecord.create({ data: { scope: 'task:' + t.id, name: 'a.jpg', path: '' } });
+  await db.fileRecord.create({ data: { scope: 'prop:RS001', name: 'b.jpg', path: '' } });
+  await tasks.remove(owner, t.id);
+  assert.deepStrictEqual(db.fileRecord.rows.map((f: any) => f.name), ['b.jpg']);
+});
+
 test('vendor bills: payments cannot exceed the balance', async () => {
   const { vendors } = setup();
   const v: any = await vendors.saveVendor(owner, { name: 'Sharma Electricals', phone: '9000000003' });

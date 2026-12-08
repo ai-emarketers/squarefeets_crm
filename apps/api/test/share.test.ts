@@ -1,6 +1,7 @@
 // Tests for sending matched properties as a PDF + documents (email attachments, WhatsApp links). Runs without a database or network:
 // a tiny in-memory stand-in replaces Prisma, and the mail provider is a stub that records what it was asked to send.
 // Run:  npm run test:share   (from apps/api)
+import { shareHtml, shareText } from '../src/share/share.mail';
 import 'reflect-metadata';
 import * as assert from 'assert';
 import * as os from 'os';
@@ -146,8 +147,11 @@ const pdfBase = { org: { name: 'Org', rera: '', city: '' }, broker: { name: 'A',
     await rejects(svc.send(me, body({ origin: 'ftp://nope' })), /too large/);
     delete process.env.MAIL_MAX_ATTACH_MB; files.pop();
   });
-  await t('email: refuses when not set up, for leads, and for a client without an email', async () => {
-    configured = false; await rejects(svc.send(me, body()), /not set up/); configured = true;
+  await t('email: without an email service the text comes back ready for Gmail; with one, leads and clients without an email are refused', async () => {
+    configured = false;
+    const g: any = await svc.send(me, body({ origin: 'https://crm.example.in' })); assert.equal(g.manual, true); assert.ok(g.to.includes('@') && g.subject && g.message.includes(g.pdfUrl) && !g.message.includes('*Property'));
+    const l: any = await svc.send(me, body({ prospectId: undefined, leadId: 'l1', requirementId: undefined, origin: 'https://crm.example.in' })); assert.equal(l.to, '');
+    configured = true;
     await rejects(svc.send(me, body({ prospectId: undefined, leadId: 'l1', requirementId: undefined })), /Leads have no email/);
     await rejects(svc.send(me, body({ prospectId: 'c2', requirementId: undefined })), /no email address/);
   });
@@ -157,6 +161,13 @@ const pdfBase = { org: { name: 'Org', rera: '', city: '' }, broker: { name: 'A',
     for (const d of r.docs) assert.ok(r.message.includes(d.url));
     const p = verifyToken(r.pdfUrl.split('/').pop())!; assert.equal(p.k, 'pdf'); assert.deepEqual(p.p, ['RS001', 'RS004']);
     assert.equal(verifyToken(r.docs[0].url.split('/').pop())!.k, 'doc'); assert.ok(!r.message.includes('3 BHK Apartment'), 'no per-property plain text any more');
+  });
+  await t('a template replaces the standard wording but keeps the PDF and documents', async () => {
+    const r: any = await svc.send(me, body({ channel: 'whatsapp', origin: 'https://crm.example.in', message: 'My template' }));
+    assert.match(r.message, /^My template\n\n\*Property details/); assert.ok(r.message.includes(r.pdfUrl) && !/Would you like|Hi /.test(r.message));
+    const d: any = { clientName: 'P', intro: 'INTRO', propertyCount: 1, attached: ['a.pdf'], linked: [], brokerName: 'B', brokerEmail: '', brokerPhone: '', orgName: 'O', orgAddress: '', days: 1 };
+    const h = shareHtml({ ...d, message: 'One\n<b>Two' }); assert.ok(h.includes('One<br>&lt;b&gt;Two') && h.includes('a.pdf') && !h.includes('INTRO') && !h.includes('Would you like'));
+    assert.ok(shareHtml(d).includes('INTRO') && shareHtml(d).includes('Would you like')); assert.ok(/^One/.test(shareText({ ...d, message: 'One' })));
   });
   await t('whatsapp: works for a lead, and needs a website address', async () => {
     const r: any = await svc.send(me, body({ channel: 'whatsapp', prospectId: undefined, leadId: 'l1', requirementId: undefined, origin: 'https://crm.example.in' })); assert.match(r.message, /^Hi Rohit/);

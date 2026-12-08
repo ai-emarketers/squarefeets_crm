@@ -166,7 +166,8 @@ export function createAdapter(onLogout: () => void) {
       if (rec.url || !rec.hasBlob) return;
       try {
         const res: Response = await api(`/files/${rec.id}/content`, { raw: true });
-        if (!res.ok) return;
+        // the record exists but its file is gone from the server: stop waiting for it, so the next photo (or the default one) shows
+        if (!res.ok) { if (res.status === 404) { rec.hasBlob = false; render(); } return; }
         const blob = await res.blob();
         rec.url = URL.createObjectURL(blob);
         if (/^image\//.test(rec.type || '') && !rec.thumb && blob.size < 3 * 1048576) rec.thumb = await new Promise<string>((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.readAsDataURL(blob); });

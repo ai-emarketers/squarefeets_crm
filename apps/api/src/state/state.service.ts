@@ -178,10 +178,15 @@ export class StateService {
 
   // Save document metadata. The scope prefix (prop/proj/lead/...) decides which module's write permission is needed.
   private async saveFiles(user: AuthUser, ch: any) {
-    const SCOPE_MODULE: Record<string, string> = { prop: 'properties', proj: 'projects', pros: 'prospects', lead: 'leads', deal: 'deals', brok: 'brokerage', visit: 'visits', req: 'requirements', task: 'tasks', bill: 'vendors', agr: 'deals' };
-    for (const f of ch.put || []) {
-      const mod = SCOPE_MODULE[String(f?.scope || '').split(':')[0]];
+    const SCOPE_MODULE: Record<string, string> = { prop: 'properties', proj: 'projects', pros: 'prospects', lead: 'leads', deal: 'deals', brok: 'brokerage', visit: 'visits', req: 'requirements', task: 'tasks', bill: 'vendors', agr: 'deals', org: 'team' };
+    const mayWrite = async (scope: unknown) => {
+      const mod = SCOPE_MODULE[String(scope || '').split(':')[0]];
       if (mod && (await this.perms.level(user, mod)) !== 'write') throw new ForbiddenException(`No write access to ${mod} documents`);
+    };
+    for (const f of ch.put || []) {
+      await mayWrite(f?.scope);
+      const old = f?.id ? await this.prisma.fileRecord.findUnique({ where: { id: f.id } }) : null;
+      if (old) await mayWrite(old.scope);
       const { id, scope, name, cat, size, type, st, valid, share, thumb, url, hasBlob, ...rest } = f;
       if (!id || !scope) continue;
       const data: any = { name: name || 'file', cat: cat || 'Other', size: Number(size) || 0, mime: type || '', st: st || 'Uploaded', valid: valid || '', shared: !!share, scope, data: rest };
@@ -190,6 +195,7 @@ export class StateService {
     // Deleting a document also removes the uploaded file from disk.
     for (const id of ch.del || []) {
       const row = await this.prisma.fileRecord.findUnique({ where: { id } });
+      if (row) await mayWrite(row.scope);
       if (row) { await this.prisma.fileRecord.delete({ where: { id } }); await removeFile(row.path); }
     }
   }

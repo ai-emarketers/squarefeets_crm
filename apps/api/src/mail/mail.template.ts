@@ -53,3 +53,14 @@ export function matchesText(d: MatchesMailData) {
   const lines = d.properties.map((p, i) => `${i + 1}. ${p.title} – ${p.loc}\n   ${[p.facts, p.price].filter(Boolean).join(' · ')}${typeof p.score === 'number' ? ' · ' + Math.round(p.score) + '% match' : ''}`);
   return `Hi ${d.clientName.split(' ')[0]},\n\n${d.intro}\n\n${lines.join('\n\n')}\n\nTo book a site visit, just reply to this email.\n\n${d.brokerName}\n${d.orgName} · ${d.brokerEmail}\n\nReply "stop" if you do not want these emails.`;
 }
+
+// A plain follow-up message as HTML: the text with its line breaks kept and web links made clickable.
+export function messageHtml(body: string, orgName: string, orgAddress: string) {
+  const html = body.split(/(https?:\/\/[^\s<>"]+)/).map((s, i) => (i % 2 ? `<a href="${esc(s)}" style="color:#2F4A7A">${esc(s)}</a>` : esc(s))).join('').replace(/\r?\n/g, '<br>');
+  return `<!doctype html><html><body style="margin:0;background:#F4F2EC"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4F2EC"><tr><td align="center" style="padding:24px 12px">
+  <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="width:100%;max-width:560px;background:#fff;border:1px solid #E1DDD0;border-radius:10px">
+    <tr><td style="padding:16px 24px;border-bottom:1px solid #E1DDD0;font:600 16px Arial,Helvetica,sans-serif;color:#2F4A7A">${esc(orgName)}</td></tr>
+    <tr><td style="padding:24px;font:15px/1.6 Arial,Helvetica,sans-serif;color:#27304A">${html}</td></tr>
+    ${orgAddress ? `<tr><td style="padding:12px 24px;border-top:1px solid #E1DDD0;font:12px Arial,Helvetica,sans-serif;color:#5F667B">${esc(orgAddress)}</td></tr>` : ''}
+  </table></td></tr></table></body></html>`;
+}

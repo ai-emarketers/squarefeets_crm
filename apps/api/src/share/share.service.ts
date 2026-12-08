@@ -161,6 +161,8 @@ export class ShareService {
   async send(u: AuthUser, b: ShareMatchesDto, req?: any) {
     const c = await this.gather(u, b);
     const chips = c.matched ? await this.chipsFor(b, c) : [];
+    // no email service connected: hand the ready text back, the browser opens it in the member's own Gmail
+    if (b.channel === 'email' && !this.mail.configured()) return this.ownEmail(u, b, c, this.origin(b.origin, req));
     return b.channel === 'email' ? this.sendEmail(u, b, c, chips, this.origin(b.origin, req)) : this.whatsapp(u, b, c, this.origin(b.origin, req));
   }
   private async chipsFor(b: ShareMatchesDto, c: ShareCtx) {
@@ -188,7 +190,7 @@ export class ShareService {
     const org = c.org.name || process.env.MAIL_FROM_NAME || 'SquareFeets Realty', fromEmail = this.mail.defaultFrom(), brokerEmail = c.broker.email || fromEmail;
     const data = { clientName: c.client, orgName: org, brokerName: c.broker.name, brokerEmail, brokerPhone: c.broker.phone, orgAddress: process.env.MAIL_ORG_ADDRESS || '', days: linkDays(), propertyCount: c.props.length,
       intro: (b.note || '').trim() || (c.matched && c.spec ? `Based on what you told us (${c.spec}), these are the best matches right now.` : 'Here are the properties we talked about.'),
-      attached: attachments.map((a) => a.name), linked };
+      message: (b.message || '').trim(), attached: attachments.map((a) => a.name), linked };
     const subject = (b.subject || '').trim() || `${c.props.length} ${c.props.length === 1 ? 'property' : 'properties'} ${c.matched ? 'that match what you asked for' : 'for you'}`;
     await this.mail.deliver({ to: c.email, toName: c.client, fromName: c.broker.name + ' · ' + org, fromEmail, replyTo: brokerEmail, replyToName: c.broker.name, subject, html: shareHtml(data), text: shareText(data), attachments });
     this.mail.bump(u);
@@ -197,7 +199,14 @@ export class ShareService {
     return { ok: true, sent: c.props.length, attached: attachments.length, documents: attachments.length - 1 + linked.length, linked: linked.length, skipped: c.skipped, to: c.email.replace(/^(.).*(@.*)$/, '$1•••$2') };
   }
 
-  private async whatsapp(u: AuthUser, b: ShareMatchesDto, c: ShareCtx, origin: string) {
+  /** Email text for the member to send from their own Gmail: the PDF and documents go as links. */
+  private async ownEmail(u: AuthUser, b: ShareMatchesDto, c: ShareCtx, origin: string) {
+    const r = await this.whatsapp(u, b, c, origin, 'email');
+    return { ...r, manual: true, to: EMAIL_RE.test(c.email) ? c.email : '', subject: (b.subject || '').trim() || `${c.props.length} ${c.props.length === 1 ? 'property' : 'properties'} ${c.matched ? 'that match what you asked for' : 'for you'}`,
+      message: r.message.replace('*Property details (PDF):*', 'Property details (PDF):').replace('*Documents:*', 'Documents:').replace('Reply here and', 'Just reply and') };
+  }
+
+  private async whatsapp(u: AuthUser, b: ShareMatchesDto, c: ShareCtx, origin: string, via = 'WhatsApp') {
     if (!origin) throw new BadRequestException('The website address is not known, so download links cannot be made. Ask the admin to set PUBLIC_WEB_URL.');
     const pdfUrl = this.url(origin, { k: 'pdf', u: u.id, c: b.prospectId || '', l: b.leadId || '', r: b.requirementId || '', p: c.propIds, ...(b.documentIds ? { d: b.documentIds } : {}) });
     const many = c.propIds.length > 1;
@@ -207,10 +216,12 @@ export class ShareService {
     if ((b.note || '').trim()) lines.push(b.note!.trim(), '');
     lines.push(c.matched ? `${n === 1 ? 'Here is 1 property that matches' : `Here are ${n} properties that match`} what you asked for${c.spec ? ` (${c.spec})` : ''}.` : `${n === 1 ? 'Here is 1 property' : `Here are ${n} properties`} for you.`, '',
       '*Property details (PDF):*', pdfUrl);
+    const own = (b.message || '').trim(); // a template replaces the standard wording
+    if (own) lines.splice(0, lines.length, own, '', '*Property details (PDF):*', pdfUrl);
     if (docs.length) { lines.push('', '*Documents:*'); docs.forEach((d) => lines.push(`${d.name}`, d.url)); }
-    lines.push('', 'Would you like to see any of them? Reply here and I will set up a visit.');
-    await recordOffered(this.prisma, { propertyIds: c.propIds, clientId: c.clientId, name: c.client, by: u.name, via: 'WhatsApp' });
-    await this.audit.log(u.name, 'Prepared WhatsApp matches share', c.client, { client: c.clientId, properties: c.propIds, documents: c.docs.map((d) => d.id) });
+    if (!own) lines.push('', 'Would you like to see any of them? Reply here and I will set up a visit.');
+    await recordOffered(this.prisma, { propertyIds: c.propIds, clientId: c.clientId, name: c.client, by: u.name, via });
+    await this.audit.log(u.name, `Prepared ${via} matches share`, c.client, { client: c.clientId, properties: c.propIds, documents: c.docs.map((d) => d.id) });
     return { ok: true, message: lines.join('\n'), pdfUrl, docs, days: linkDays(), skipped: c.skipped };
   }
 

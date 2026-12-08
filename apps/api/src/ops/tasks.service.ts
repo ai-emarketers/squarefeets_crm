@@ -4,6 +4,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { PrismaService } from '../prisma/prisma.service';
 import { PermissionsService } from '../auth/permissions.service';
 import { AuthUser } from '../auth/auth.decorators';
+import { removeFile } from '../files/files.util';
 import { NotifyService } from './notify.service';
 import { GoogleTasksService } from './google.service';
 import { dateStr, money, need, oneOf, text } from './ops.util';
@@ -108,6 +109,7 @@ export class TasksService {
     const t = await this.one(id);
     if (t.requestedBy !== user.name && !['Owner', 'Admin'].includes(user.role)) throw new ForbiddenException('Only the person who raised it, or an Owner/Admin, can delete a task.');
     if (await this.db.vendorBill.count({ where: { taskId: id } })) throw new BadRequestException('This task has vendor bills. Cancel it instead of deleting.');
+    for (const f of await this.db.fileRecord.findMany({ where: { scope: 'task:' + id } })) { await this.db.fileRecord.delete({ where: { id: f.id } }); await removeFile(f.path); }
     await this.db.task.delete({ where: { id } });
     void this.google.drop(t);
     return { ok: true };

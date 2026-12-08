@@ -13,6 +13,14 @@ import { uploadRoot } from './files.util';
 // Allowed upload extensions (documents, images, spreadsheets) — anything else is rejected.
 const OK_TYPE = /\.(pdf|jpe?g|jfif|jpe|png|webp|heic|heif|gif|bmp|avif|tiff?|docx?|xlsx?|csv|txt)$/i;
 
+// Voice notes: allowed on tasks only.
+const OK_AUDIO = /\.(webm|ogg|oga|mp3|m4a|aac|wav)$/i;
+/** The type a file is sent back as. Taken from its extension, never from the uploader, so an upload can't pose as a web page. */
+const MIME: Record<string, string> = {
+  pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', jpe: 'image/jpeg', jfif: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp', avif: 'image/avif', heic: 'image/heic', heif: 'image/heif', tif: 'image/tiff', tiff: 'image/tiff',
+  txt: 'text/plain; charset=utf-8', csv: 'text/csv; charset=utf-8', webm: 'audio/webm', ogg: 'audio/ogg', oga: 'audio/ogg', mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav',
+};
+
 /** Which permission module governs documents of each scope type (prop:RS001, deal:DEAL-0142 …). */
 const SCOPE_MODULE: Record<string, string> = { prop: 'properties', proj: 'projects', pros: 'prospects', lead: 'leads', deal: 'deals', brok: 'brokerage', visit: 'visits', req: 'requirements', task: 'tasks', bill: 'vendors', agr: 'deals' };
 
@@ -24,7 +32,8 @@ export class FilesController {
 
   // Throws 403 unless the user has read/write access to the module that owns this scope (prop, deal, lead...).
   private async check(user: AuthUser, scope: string, need: 'read' | 'write') {
-    const mod = SCOPE_MODULE[String(scope).split(':')[0]];
+    const type = String(scope).split(':')[0];
+    const mod = type === 'org' ? (need === 'write' ? 'team' : '') : SCOPE_MODULE[type]; // org: the default photo, seen by everyone, set by those who manage the team
     if (!mod) return;                           // unknown scope (e.g. drafts) — any signed-in user
     const lvl = await this.perms.level(user, mod);
     if (lvl === 'none' || (need === 'write' && lvl !== 'write')) throw new ForbiddenException(`No ${need} access to ${mod}`);
@@ -38,7 +47,9 @@ export class FilesController {
     if (!file) throw new BadRequestException('No file');
     if (!b.id || !b.scope) throw new BadRequestException('id and scope are required');
     await this.check(u, b.scope, 'write');
-    if (!OK_TYPE.test(file.originalname)) throw new BadRequestException('File type not supported');
+    const old = await this.prisma.fileRecord.findUnique({ where: { id: b.id } });
+    if (old) await this.check(u, old.scope, 'write'); // never replace a file of a record the user may not edit
+    if (!OK_TYPE.test(file.originalname) && !(b.scope.startsWith('task:') && OK_AUDIO.test(file.originalname))) throw new BadRequestException('File type not supported');
     // --- build a safe storage path: <scope>/<id>-<filename>, with unsafe characters replaced ---
     const safeScope = b.scope.replace(/[^a-zA-Z0-9:_-]/g, '_').replace(':', '/');
     const safeName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -65,7 +76,8 @@ export class FilesController {
     await this.check(u, row.scope, 'read');
     const abs = path.resolve(uploadRoot(), row.path);
     if (!abs.startsWith(uploadRoot())) throw new NotFoundException(); // traversal guard
-    res.setHeader('Content-Type', row.mime || 'application/octet-stream');
+    res.setHeader('Content-Type', MIME[path.extname(row.path).slice(1).toLowerCase()] || 'application/octet-stream');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(row.name)}"`);
     res.sendFile(abs);
   }

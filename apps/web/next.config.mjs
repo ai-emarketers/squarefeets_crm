@@ -7,6 +7,10 @@
 const nextConfig = {
   reactStrictMode: true,   // extra development-time checks
   poweredByHeader: false,  // don't advertise 'X-Powered-By: Next.js'
+  // Basic browser protections on every page.
+  async headers() {
+    return [{ source: '/:path*', headers: [{ key: 'X-Frame-Options', value: 'SAMEORIGIN' }, { key: 'X-Content-Type-Options', value: 'nosniff' }, { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' }] }];
+  },
   // Forward /api/* from the web app to the API service so the browser talks to one origin.
   async rewrites() {
     const api = (process.env.API_INTERNAL_URL || 'http://localhost:4000').replace(/\/$/, '');
